@@ -2,17 +2,21 @@ name: CI
 
 on:
     pull_request:
-        branches: [main]
+        branches: [main, master]
     push:
-        branches: [main]
+        branches: [main, master]
     workflow_dispatch:
 
 permissions:
     contents: read
 
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
 jobs:
-    quality:
-        name: quality
+    lint:
+        name: lint
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -36,5 +40,49 @@ jobs:
             - name: Check formatting
               run: npm run format:check
 
+    # Retain the existing build (24.x) / build (26.x) status-check names.
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                node-version: [24.x, 26.x]
+        steps:
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node.js
+              uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+              with:
+                  node-version: ${{ matrix.node-version }}
+                  cache: npm
+
+            - name: Install locked dependencies
+              run: npm ci --ignore-scripts
+
             - name: Test
               run: npm test
+
+    # Keep quality as the single required check, without rerunning the tests.
+    quality:
+        name: quality
+        if: ${{ always() }}
+        needs: [lint, build]
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Require all checks to pass
+              shell: bash
+              env:
+                  LINT_RESULT: ${{ needs.lint.result }}
+                  TEST_RESULT: ${{ needs.build.result }}
+              run: |
+                  if [ "$LINT_RESULT" = success ] && [ "$TEST_RESULT" = success ]; then
+                      echo 'Lint, formatting and all test matrix jobs passed.'
+                  else
+                      printf 'Required checks did not pass: lint=%s tests=%s\n' "$LINT_RESULT" "$TEST_RESULT"
+                      exit 1
+                  fi
