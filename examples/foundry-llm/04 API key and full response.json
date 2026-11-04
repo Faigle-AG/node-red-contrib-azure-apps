@@ -1,33 +1,24 @@
 [
     {
-        "id": "azf4t0",
-        "type": "tab",
-        "label": "azure foundry-llm \u00b7 04 API key and full response",
-        "disabled": true,
-        "info": "**Use an API key and keep the full response**\n\nAuthenticates with an API key and writes the complete response object to `msg.result`; the raw response is also kept in `msg.foundry.response`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nOpen the authentication node **EDIT ME: example Foundry API key** and enter a key for that resource. This example contains no key.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Request full response**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings. The Debug node shows the **complete message**, including the raw model response and its metadata. Use synthetic prompts, and do not share the editor or its Debug output when your prompts are sensitive.\n\n**Expected result:** the complete message, with the response object in `msg.result` and `msg.foundry.response`.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azf4c0",
+        "id": "8bb5ecabe4110a92",
         "type": "comment",
-        "z": "azf4t0",
-        "name": "Use an API key and keep the full response (see the tab's description)",
-        "info": "**Use an API key and keep the full response**\n\nAuthenticates with an API key and writes the complete response object to `msg.result`; the raw response is also kept in `msg.foundry.response`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nOpen the authentication node **EDIT ME: example Foundry API key** and enter a key for that resource. This example contains no key.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Request full response**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings. The Debug node shows the **complete message**, including the raw model response and its metadata. Use synthetic prompts, and do not share the editor or its Debug output when your prompts are sensitive.\n\n**Expected result:** the complete message, with the response object in `msg.result` and `msg.foundry.response`.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "foundry-llm — 04 API key and full response",
+        "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nResponse mode writes the full object to msg.result. Raw response metadata is also included.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azf4000",
+        "id": "0dd042a1303282e0",
         "type": "azure-auth-config",
-        "z": "azf4t0",
-        "name": "EDIT ME: example Foundry API key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "azf4001",
+        "id": "e857636fa0231572",
         "type": "inject",
-        "name": "Request full response",
+        "name": "1. Request full response",
         "props": [
             {
                 "p": "payload",
@@ -40,24 +31,23 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azf4002"
+                "8ce5fb745656e42e"
             ]
-        ],
-        "z": "azf4t0"
+        ]
     },
     {
-        "id": "azf4002",
+        "id": "8ce5fb745656e42e",
         "type": "azure-foundry-llm",
         "name": "Full Foundry response",
-        "config": "azf4000",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT",
-        "endpointType": "env",
-        "model": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL",
-        "modelType": "env",
+        "config": "0dd042a1303282e0",
+        "endpoint": "https://YOUR-RESOURCE.openai.azure.com",
+        "endpointType": "str",
+        "model": "YOUR-DEPLOYMENT",
+        "modelType": "str",
         "instructions": "",
         "instructionsType": "str",
         "input": "payload",
@@ -71,17 +61,16 @@
         "timeoutMs": 120000,
         "includeRawResponse": true,
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azf4003"
+                "fbb99e2e10c9b3f0"
             ]
-        ],
-        "z": "azf4t0"
+        ]
     },
     {
-        "id": "azf4003",
+        "id": "fbb99e2e10c9b3f0",
         "type": "debug",
         "name": "msg",
         "active": true,
@@ -92,9 +81,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 650,
-        "y": 120,
-        "wires": [],
-        "z": "azf4t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

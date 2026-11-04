@@ -1,0 +1,205 @@
+[
+    {
+        "id": "azwatch-help",
+        "type": "comment",
+        "name": "Watch a disposable Azure file share",
+        "info": "Create a disposable share named node-red-examples, set the Connection endpoint and SAS credential, then deploy. Polling starts immediately and incurs service requests. Wait for Listening; click Write, Append and Delete at least three seconds apart. Upper Debug shows add/change/delete in msg.watchEvent. Only watch-sample.txt is changed. Disable/delete the watcher to stop polling; delete the sample file/share after testing.",
+        "x": 300,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "azwatch-auth",
+        "type": "azure-auth-config",
+        "name": "Configure storage SAS",
+        "authType": "sas",
+        "accountName": ""
+    },
+    {
+        "id": "azwatch-files",
+        "type": "azure-file-config",
+        "name": "Configure Azure Files endpoint",
+        "auth": "azwatch-auth",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
+    },
+    {
+        "id": "azwatch-watch",
+        "type": "azure-directory-watch",
+        "name": "Watch example share",
+        "config": "azwatch-files",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "source": "",
+        "sourceType": "str",
+        "target": "watchEvent",
+        "targetType": "msg",
+        "depth": 0,
+        "pollInterval": 1000,
+        "watchAdd": true,
+        "watchChange": true,
+        "watchDelete": true,
+        "filterFiles": true,
+        "filterDirs": false,
+        "awaitWriteFinish": true,
+        "stabilityThreshold": 500,
+        "ignoreInitial": true,
+        "ignoredFiles": "",
+        "ignoredFilesType": "re",
+        "x": 200,
+        "y": 140,
+        "wires": [
+            [
+                "azwatch-debug"
+            ]
+        ]
+    },
+    {
+        "id": "azwatch-debug",
+        "type": "debug",
+        "name": "msg.watchEvent",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "watchEvent",
+        "targetType": "msg",
+        "wires": [],
+        "x": 800,
+        "y": 140
+    },
+    {
+        "id": "azwatch-button-0",
+        "type": "inject",
+        "name": "1. write",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "azwatch-write"
+            ]
+        ],
+        "x": 180,
+        "y": 260
+    },
+    {
+        "id": "azwatch-write",
+        "type": "azure-file-write",
+        "name": "write sample",
+        "config": "azwatch-files",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "write",
+        "target": "watch-sample.txt",
+        "targetType": "str",
+        "data": "Hello from Node-RED!\n",
+        "dataType": "str",
+        "createDir": true,
+        "wires": [
+            [
+                "azwatch-result"
+            ]
+        ],
+        "x": 500,
+        "y": 260
+    },
+    {
+        "id": "azwatch-button-1",
+        "type": "inject",
+        "name": "2. append",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "azwatch-append"
+            ]
+        ],
+        "x": 180,
+        "y": 380
+    },
+    {
+        "id": "azwatch-append",
+        "type": "azure-file-write",
+        "name": "append sample",
+        "config": "azwatch-files",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "append",
+        "target": "watch-sample.txt",
+        "targetType": "str",
+        "data": "Hello from Node-RED!\n",
+        "dataType": "str",
+        "createDir": true,
+        "wires": [
+            [
+                "azwatch-result"
+            ]
+        ],
+        "x": 500,
+        "y": 380
+    },
+    {
+        "id": "azwatch-button-2",
+        "type": "inject",
+        "name": "3. delete",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "azwatch-delete"
+            ]
+        ],
+        "x": 180,
+        "y": 500
+    },
+    {
+        "id": "azwatch-delete",
+        "type": "azure-file-transfer",
+        "name": "delete sample",
+        "config": "azwatch-files",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "delete",
+        "source": "watch-sample.txt",
+        "sourceType": "str",
+        "destination": "",
+        "destinationType": "str",
+        "createDir": false,
+        "wires": [
+            [
+                "azwatch-result"
+            ]
+        ],
+        "x": 500,
+        "y": 500
+    },
+    {
+        "id": "azwatch-result",
+        "type": "debug",
+        "name": "msg.file",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "file",
+        "targetType": "msg",
+        "wires": [],
+        "x": 800,
+        "y": 380
+    }
+]

@@ -1,42 +1,32 @@
 [
     {
-        "id": "azert0",
-        "type": "tab",
-        "label": "azure email-read \u00b7 02 Dynamic options",
-        "disabled": true,
-        "info": "**Choose folder and count per message**\n\nWith **Load from msg.email**, each message names the folder and how many to read.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click either button.\n\n**Effects:** Read-only: lists messages from the mailbox. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.emails` with up to 3 Inbox or 5 Archive messages.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azerc0",
+        "id": "8d75ddcad56a9b93",
         "type": "comment",
-        "z": "azert0",
-        "name": "Choose folder and count per message (see the tab's description)",
-        "info": "**Choose folder and count per message**\n\nWith **Load from msg.email**, each message names the folder and how many to read.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click either button.\n\n**Effects:** Read-only: lists messages from the mailbox. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.emails` with up to 3 Inbox or 5 Archive messages.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-read — 02 Dynamic options",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nDebug shows an object with count and list. The API does not guarantee newest-first ordering. Empty mailboxes return an empty list.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azer2000a",
+        "id": "1e6f54a6872555bb",
         "type": "azure-auth-config",
-        "z": "azert0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azer2000",
+        "id": "2d7f001fb23ce544",
         "type": "azure-email-config",
-        "z": "azert0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azer2000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "1e6f54a6872555bb",
+        "userId": "test-mailbox@example.com",
+        "userIdType": "str"
     },
     {
-        "id": "azer2001",
+        "id": "d677a2543e6389f8",
         "type": "inject",
-        "name": "Read 3 from Inbox",
+        "name": "1. Read 3 from Inbox",
         "props": [
             {
                 "p": "email",
@@ -49,19 +39,18 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 90,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azer2003"
+                "a54d2f3af3ccbfc6"
             ]
-        ],
-        "z": "azert0"
+        ]
     },
     {
-        "id": "azer2002",
+        "id": "15e2d66c3b4fd02e",
         "type": "inject",
-        "name": "Read 5 from Archive",
+        "name": "2. Read 5 from Archive",
         "props": [
             {
                 "p": "email",
@@ -75,19 +64,18 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 150,
+        "y": 260,
         "wires": [
             [
-                "azer2003"
+                "a54d2f3af3ccbfc6"
             ]
-        ],
-        "z": "azert0"
+        ]
     },
     {
-        "id": "azer2003",
+        "id": "a54d2f3af3ccbfc6",
         "type": "azure-email-read",
         "name": "Dynamic email read",
-        "config": "azer2000",
+        "config": "2d7f001fb23ce544",
         "dynamic": true,
         "folderId": "inbox",
         "folderName": "Inbox",
@@ -95,17 +83,16 @@
         "downloadAttachments": true,
         "output": "emails",
         "outputType": "msg",
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azer2004"
+                "465e6bb6cce07131"
             ]
-        ],
-        "z": "azert0"
+        ]
     },
     {
-        "id": "azer2004",
+        "id": "465e6bb6cce07131",
         "type": "debug",
         "name": "msg.emails",
         "active": true,
@@ -116,9 +103,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 650,
-        "y": 120,
-        "wires": [],
-        "z": "azert0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

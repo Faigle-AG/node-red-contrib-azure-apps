@@ -1,38 +1,29 @@
 [
     {
-        "id": "azdi2t0",
-        "type": "tab",
-        "label": "azure document-intelligence \u00b7 02 Message document URL",
-        "disabled": true,
-        "info": "**Analyze a document at a URL from the message**\n\nThe inject puts the document URL from `NODE_RED_EXAMPLE_AZURE_DOCUMENT_URL` into `msg.documentUrl`; the node asks Azure to fetch and analyze it.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, an Azure AI Document Intelligence resource, and a document URL that Azure can fetch and that you may send to Azure.\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_DOCUMENT_ENDPOINT`: your Document Intelligence endpoint (e.g. `https://<resource>.cognitiveservices.azure.com/`)\n- `NODE_RED_EXAMPLE_AZURE_DOCUMENT_URL`: the URL of the document to analyze\n\nThe authentication node **EDIT ME: example Document Intelligence identity** uses **Microsoft Entra ID** (the node requests\nEntra tokens only): the node uses whatever identity the Node-RED process can obtain (environment variables, managed identity,\nAzure CLI login). Run it under a **dedicated test identity** with access to that resource only. This example contains no secret.\n\nIf a variable is unset, the node that needs it reports what is missing and makes no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.documentUrl**.\n\n**Effects:** Azure fetches the document from that URL and analyzes it. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** after Azure finishes (the node polls every 2 seconds), the Debug sidebar shows the analysis result object.\n\n**Cleanup:** the flow provisions no Azure resource. Each analysis runs as an operation in the service, which keeps its result and bills it under its own rules; this flow does not remove either. Remove the sample document from your share or URL if you placed it there for this example.\n\n**Not verified:** a real Document Intelligence resource or model, and whether Azure accepts this particular document (the tests fake Azure and the identity and treat the document as opaque bytes); behaviour in the editor."
-    },
-    {
-        "id": "azdi2c0",
+        "id": "43ab45f84ae68cd3",
         "type": "comment",
-        "z": "azdi2t0",
-        "name": "Analyze a document at a URL from the message (see the tab's description)",
-        "info": "**Analyze a document at a URL from the message**\n\nThe inject puts the document URL from `NODE_RED_EXAMPLE_AZURE_DOCUMENT_URL` into `msg.documentUrl`; the node asks Azure to fetch and analyze it.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, an Azure AI Document Intelligence resource, and a document URL that Azure can fetch and that you may send to Azure.\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_DOCUMENT_ENDPOINT`: your Document Intelligence endpoint (e.g. `https://<resource>.cognitiveservices.azure.com/`)\n- `NODE_RED_EXAMPLE_AZURE_DOCUMENT_URL`: the URL of the document to analyze\n\nThe authentication node **EDIT ME: example Document Intelligence identity** uses **Microsoft Entra ID** (the node requests\nEntra tokens only): the node uses whatever identity the Node-RED process can obtain (environment variables, managed identity,\nAzure CLI login). Run it under a **dedicated test identity** with access to that resource only. This example contains no secret.\n\nIf a variable is unset, the node that needs it reports what is missing and makes no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.documentUrl**.\n\n**Effects:** Azure fetches the document from that URL and analyzes it. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** after Azure finishes (the node polls every 2 seconds), the Debug sidebar shows the analysis result object.\n\n**Cleanup:** the flow provisions no Azure resource. Each analysis runs as an operation in the service, which keeps its result and bills it under its own rules; this flow does not remove either. Remove the sample document from your share or URL if you placed it there for this example.\n\n**Not verified:** a real Document Intelligence resource or model, and whether Azure accepts this particular document (the tests fake Azure and the identity and treat the document as opaque bytes); behaviour in the editor.",
-        "x": 220,
+        "name": "document-intelligence — 02 Message document URL",
+        "info": "Set Endpoint to your Document Intelligence resource and enter its API key in Connection. Deploy and click Inject. One billed analysis per click; use only non-sensitive sample documents. Debug contains analyzeResult (including content/pages), not raw PDF bytes. No storage share is needed.\n\nThe public sample PDF URL must be reachable by Azure. You can replace it with your own test URL. Dynamic mode reads msg.document; Endpoint and Target remain configured.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azdi2000",
+        "id": "b7f3cfc89b1cf7f6",
         "type": "azure-auth-config",
-        "z": "azdi2t0",
-        "name": "EDIT ME: example Document Intelligence identity",
-        "authType": "entra",
+        "name": "Configure Document Intelligence API key",
+        "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "azdi2001",
+        "id": "4202423aeaa8c818",
         "type": "inject",
-        "name": "Set msg.documentUrl",
+        "name": "1. Set msg.documentUrl",
         "props": [
             {
                 "p": "documentUrl",
-                "v": "NODE_RED_EXAMPLE_AZURE_DOCUMENT_URL",
-                "vt": "env"
+                "v": "https://raw.githubusercontent.com/Azure-Samples/cognitive-services-REST-api-samples/master/curl/form-recognizer/sample-layout.pdf",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -40,22 +31,21 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 140,
-        "y": 300,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azdi2002"
+                "1594fc9436b748f1"
             ]
-        ],
-        "z": "azdi2t0"
+        ]
     },
     {
-        "id": "azdi2002",
+        "id": "1594fc9436b748f1",
         "type": "azure-document-intelligence",
         "name": "Analyze URL from msg",
-        "config": "azdi2000",
+        "config": "b7f3cfc89b1cf7f6",
         "dynamic": false,
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_DOCUMENT_ENDPOINT",
+        "endpoint": "https://YOUR-RESOURCE.cognitiveservices.azure.com",
         "modelId": "prebuilt-layout",
         "modelIdType": "str",
         "documentData": "documentUrl",
@@ -70,18 +60,17 @@
         "outputOptions": "",
         "output": "analysis",
         "outputType": "msg",
-        "x": 380,
-        "y": 300,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azdi2003"
+                "85daff5110ba42aa"
             ]
         ],
-        "z": "azdi2t0",
-        "endpointType": "env"
+        "endpointType": "str"
     },
     {
-        "id": "azdi2003",
+        "id": "85daff5110ba42aa",
         "type": "debug",
         "name": "msg.analysis",
         "active": true,
@@ -92,9 +81,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 610,
-        "y": 300,
-        "wires": [],
-        "z": "azdi2t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

@@ -54,7 +54,11 @@
             features: { value: '' },
             queryFields: { value: '' },
             outputOptions: { value: '' },
-            output: { value: 'analysis', required: true },
+            output: {
+                value: 'analysis',
+                required: true,
+                validate: RED.validators.typedInput('outputType'),
+            },
             outputType: { value: 'msg' },
         },
         inputs: 1,
@@ -119,7 +123,7 @@
             <input type="checkbox" id="node-input-dynamic" />
             <label for="node-input-dynamic">
                 <i class="fa fa-usb"></i>
-                Load from msg.document
+                Load configuration from msg.document
             </label>
         </div>
 
@@ -129,7 +133,7 @@
             <div class="form-row config-node-row">
                 <label for="node-input-config">
                     <i class="fa fa-cogs"></i>
-                    Azure Config
+                    Connection
                 </label>
                 <input type="text" id="node-input-config" />
             </div>
@@ -137,7 +141,7 @@
             <div class="form-row">
                 <label for="node-input-endpoint">
                     <i class="fa fa-globe"></i>
-                    Endpoint URL
+                    Endpoint
                 </label>
                 <input
                     type="text"
@@ -154,7 +158,7 @@
             <div class="form-row">
                 <label for="node-input-modelId">
                     <i class="fa fa-cogs"></i>
-                    Model / Prompt
+                    Model
                 </label>
                 <input type="text" id="node-input-modelId" placeholder="prebuilt-document" />
                 <input type="hidden" id="node-input-modelIdType" />
@@ -163,7 +167,7 @@
             <div class="form-row">
                 <label for="node-input-documentData">
                     <i class="fa fa-file"></i>
-                    Document Data
+                    Source
                 </label>
                 <input type="text" id="node-input-documentData" placeholder="URL or Buffer" />
                 <input type="hidden" id="node-input-documentDataType" />
@@ -267,7 +271,7 @@
             <div class="form-row">
                 <label for="node-input-output">
                     <i class="fa fa-sign-out"></i>
-                    Output to
+                    Target
                 </label>
                 <input type="text" id="node-input-output" />
                 <input type="hidden" id="node-input-outputType" />
@@ -284,7 +288,7 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
 ### Properties
 
 - **Azure Config** _config_ \
-  Shared Azure authentication configuration. This node requires a config using **Microsoft Entra ID**.
+  Shared Azure authentication configuration using **Microsoft Entra ID** or **API key**. The same authentication is used for submission and polling.
 
 - **Load from msg.document** _boolean_ \
   If enabled, expects parameters dynamically under `msg.document` (`modelId`, `data`, `inputType`, `outputContentFormat`, `pages`, `locale`, `stringIndexType`, `features`, `queryFields`, `outputOptions`).

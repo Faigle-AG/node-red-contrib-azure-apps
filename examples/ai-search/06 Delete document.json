@@ -1,33 +1,24 @@
 [
     {
-        "id": "ais06t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 06 Delete document",
-        "disabled": true,
-        "info": "**Delete one document**\n\nDeletes the synthetic customer K0003 from the index. **This is destructive**; it is a separate button on purpose.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Delete customer K0003**.\n\n**Effects:** Deletes one document; not undone. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais06c0",
+        "id": "4fc75af4190ff769",
         "type": "comment",
-        "z": "ais06t0",
-        "name": "Delete one document (see the tab's description)",
-        "info": "**Delete one document**\n\nDeletes the synthetic customer K0003 from the index. **This is destructive**; it is a separate button on purpose.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Delete customer K0003**.\n\n**Effects:** Deletes one document; not undone. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 06 Delete document",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Deletes only synthetic document K0003. Re-run 02 to restore it.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0600",
+        "id": "4acd8128c7c6f5ac",
         "type": "azure-auth-config",
-        "z": "ais06t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0601",
+        "id": "11055ec20d459670",
         "type": "inject",
-        "name": "Delete customer K0003",
+        "name": "1. Delete customer K0003",
         "props": [
             {
                 "p": "documentsToDelete",
@@ -40,23 +31,22 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0602"
+                "f4b406a1a2da51d7"
             ]
-        ],
-        "z": "ais06t0"
+        ]
     },
     {
-        "id": "ais0602",
+        "id": "f4b406a1a2da51d7",
         "type": "azure-ai-search-sync",
         "name": "AI Search - Delete customer",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "documents": "documentsToDelete",
         "documentsType": "msg",
         "action": "delete",
@@ -67,18 +57,17 @@
         "outputType": "msg",
         "outputMode": "summary",
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0603"
+                "e01e94464523ed13"
             ]
         ],
-        "z": "ais06t0",
-        "config": "ais0600"
+        "config": "4acd8128c7c6f5ac"
     },
     {
-        "id": "ais0603",
+        "id": "e01e94464523ed13",
         "type": "debug",
         "name": "Delete result",
         "active": true,
@@ -89,9 +78,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 120,
-        "wires": [],
-        "z": "ais06t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

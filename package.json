@@ -1,6 +1,6 @@
 {
   "name": "@faigle/node-red-contrib-azure-apps",
-  "version": "0.8.19",
+  "version": "0.8.20",
   "description": "Using Azure Graph API with DefaultAzureCredential to access Azure applications",
   "keywords": [
     "node-red"
@@ -39,6 +39,7 @@
     "@eslint/js": "^10.0.1",
     "@eslint/json": "^2.0.1",
     "@eslint/markdown": "^8.0.3",
+    "@playwright/test": "1.64.1",
     "eslint": "^10.6.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-html": "^8.1.4",
@@ -56,15 +57,17 @@
     "@faigle/node-red-runtime-utils": "^0.6.9",
     "openai": "^6.49.0"
   },
-  "workspaces": [
-    "../../node-red-runtime/*"
-  ],
   "scripts": {
     "format": "prettier --write \"**/*.{js,html,md}\"",
     "lint": "eslint \"**/*.{js,html}\"",
     "prepare": "npx --yes husky",
     "test": "mocha \"test/**/*_spec.js\"",
-    "format:check": "prettier --check \"**/*.{js,html,md}\""
+    "format:check": "prettier --check \"**/*.{js,html,md}\"",
+    "test:visual": "playwright test --config test/visual/playwright.config.js",
+    "test:visual:update": "npm run test:visual -- --update-snapshots=all",
+    "test:visual:ui": "npm run test:visual -- --ui",
+    "test:visual:report": "playwright show-report",
+    "test:visual:install": "playwright install chromium"
   },
   "lint-staged": {
     "*.{js,html,md}": "prettier --write",

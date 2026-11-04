@@ -1,33 +1,24 @@
 [
     {
-        "id": "ais04t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 04 Filtered query and count",
-        "disabled": true,
-        "info": "**Filtered query with a total count**\n\nRuns a filtered query and returns the complete response with the count. Run 01 and 02 first.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Active low-risk customers**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais04c0",
+        "id": "ec77eeb1ad007cfd",
         "type": "comment",
-        "z": "ais04t0",
-        "name": "Filtered query with a total count (see the tab's description)",
-        "info": "**Filtered query with a total count**\n\nRuns a filtered query and returns the complete response with the count. Run 01 and 02 first.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Active low-risk customers**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 04 Filtered query and count",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0400",
+        "id": "99fc71aa9432e7b2",
         "type": "azure-auth-config",
-        "z": "ais04t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0401",
+        "id": "de2b1e4772cb5bc2",
         "type": "inject",
-        "name": "Active low-risk customers",
+        "name": "1. Active low-risk customers",
         "props": [
             {
                 "p": "searchText",
@@ -40,23 +31,22 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0402"
+                "f60597cc22367ab8"
             ]
-        ],
-        "z": "ais04t0"
+        ]
     },
     {
-        "id": "ais0402",
+        "id": "f60597cc22367ab8",
         "type": "azure-ai-search-query",
         "name": "AI Search - Filtered query",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "query": "searchText",
         "queryType": "msg",
         "querySyntax": "simple",
@@ -75,15 +65,14 @@
         "outputMode": "response",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0403"
+                "879af167d69f13be"
             ]
         ],
-        "z": "ais04t0",
-        "config": "ais0400",
+        "config": "99fc71aa9432e7b2",
         "querySyntaxType": "str",
         "searchModeType": "str",
         "searchFieldsType": "str",
@@ -98,7 +87,7 @@
         "enableLoggingType": "bool"
     },
     {
-        "id": "ais0403",
+        "id": "879af167d69f13be",
         "type": "debug",
         "name": "Full search response",
         "active": true,
@@ -109,9 +98,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 120,
-        "wires": [],
-        "z": "ais04t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

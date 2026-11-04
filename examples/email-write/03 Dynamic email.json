@@ -1,47 +1,37 @@
 [
     {
-        "id": "azewt0",
-        "type": "tab",
-        "label": "azure email-write \u00b7 03 Dynamic email",
-        "disabled": true,
-        "info": "**Send an email described in msg.email**\n\nWith **Load from msg.email**, the message carries recipient, subject and body.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_RECIPIENT`: the address that receives the example emails;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic email**.\n\n**Effects:** **Sends a real email** each click. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the recipient receives it.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azewc0",
+        "id": "4d7848c4cdceff1f",
         "type": "comment",
-        "z": "azewt0",
-        "name": "Send an email described in msg.email (see the tab's description)",
-        "info": "**Send an email described in msg.email**\n\nWith **Load from msg.email**, the message carries recipient, subject and body.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_RECIPIENT`: the address that receives the example emails;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic email**.\n\n**Effects:** **Sends a real email** each click. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the recipient receives it.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-write — 03 Dynamic email",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click sends an email; it cannot be undone. Debug shows send metadata. Remove the test email from Inbox/Sent Items afterwards.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azew3000a",
+        "id": "5cb0c9e4e042651e",
         "type": "azure-auth-config",
-        "z": "azewt0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azew3000",
+        "id": "7b88033878278e79",
         "type": "azure-email-config",
-        "z": "azewt0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azew3000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "5cb0c9e4e042651e",
+        "userId": "test-mailbox@example.com",
+        "userIdType": "str"
     },
     {
-        "id": "azew3001",
+        "id": "e6c51f02102747c6",
         "type": "inject",
-        "name": "Dynamic email",
+        "name": "1. Dynamic email",
         "props": [
             {
                 "p": "email",
-                "v": "{\"to\": $env(\"NODE_RED_EXAMPLE_AZURE_RECIPIENT\"), \"subject\": \"Dynamic email\", \"body\": \"<p>Everything came from msg.email.</p>\"}",
-                "vt": "jsonata"
+                "v": "{\"to\": \"test-recipient@example.com\", \"subject\": \"Dynamic email\", \"body\": \"<p>Everything came from msg.email.</p>\"}",
+                "vt": "json"
             }
         ],
         "repeat": "",
@@ -49,20 +39,19 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azew3002"
+                "8de1e03296cb6afe"
             ]
-        ],
-        "z": "azewt0"
+        ]
     },
     {
-        "id": "azew3002",
+        "id": "8de1e03296cb6afe",
         "type": "azure-email-write",
         "name": "Dynamic email write",
-        "config": "azew3000",
+        "config": "7b88033878278e79",
         "dynamic": true,
         "to": "",
         "toType": "str",
@@ -72,17 +61,16 @@
         "bodyType": "str",
         "attachments": "",
         "attachmentsType": "msg",
-        "x": 410,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azew3003"
+                "6f362b44bff5c858"
             ]
-        ],
-        "z": "azewt0"
+        ]
     },
     {
-        "id": "azew3003",
+        "id": "6f362b44bff5c858",
         "type": "debug",
         "name": "msg.email",
         "active": true,
@@ -93,9 +81,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 630,
-        "y": 120,
-        "wires": [],
-        "z": "azewt0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

@@ -1,33 +1,24 @@
 [
     {
-        "id": "ais03t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 03 Simple text query",
-        "disabled": true,
-        "info": "**Search the index**\n\nSearches the synthetic customers for \"Anna Keller\". Run 01 and 02 first.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Search Anna Keller**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais03c0",
+        "id": "c5c1d99755acd1a1",
         "type": "comment",
-        "z": "ais03t0",
-        "name": "Search the index (see the tab's description)",
-        "info": "**Search the index**\n\nSearches the synthetic customers for \"Anna Keller\". Run 01 and 02 first.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Search Anna Keller**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 03 Simple text query",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0300",
+        "id": "5a1b02f214d74fac",
         "type": "azure-auth-config",
-        "z": "ais03t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0301",
+        "id": "c9edfbe4ee041c2f",
         "type": "inject",
-        "name": "Search Anna Keller",
+        "name": "1. Search Anna Keller",
         "props": [
             {
                 "p": "searchText",
@@ -40,28 +31,27 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0302"
+                "c9e54d09eb9404bd"
             ]
-        ],
-        "z": "ais03t0"
+        ]
     },
     {
-        "id": "ais0302",
+        "id": "c9e54d09eb9404bd",
         "type": "azure-ai-search-query",
         "name": "AI Search - Query customers",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "query": "searchText",
         "queryType": "msg",
         "querySyntax": "simple",
         "searchMode": "any",
-        "searchFields": "first_name,last_name,customer_number,insurance_number,policy_id,notes",
+        "searchFields": "first_name,last_name,insurance_type,notes",
         "select": "",
         "filter": "",
         "top": 10,
@@ -75,15 +65,14 @@
         "outputMode": "documents",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0303"
+                "748318c2811eaaea"
             ]
         ],
-        "z": "ais03t0",
-        "config": "ais0300",
+        "config": "5a1b02f214d74fac",
         "querySyntaxType": "str",
         "searchModeType": "str",
         "searchFieldsType": "str",
@@ -98,7 +87,7 @@
         "enableLoggingType": "bool"
     },
     {
-        "id": "ais0303",
+        "id": "748318c2811eaaea",
         "type": "debug",
         "name": "Search results",
         "active": true,
@@ -109,9 +98,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 120,
-        "wires": [],
-        "z": "ais03t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

@@ -1,46 +1,36 @@
 [
     {
-        "id": "azdat0",
-        "type": "tab",
-        "label": "azure directory-action \u00b7 04 Message source",
-        "disabled": true,
-        "info": "**List a folder named in the message**\n\nThe inject sets `msg.directoryPath` to `examples/input`; the node lists it.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the list shows the entries of `examples/input`.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.directoryPath**.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.result` with the entries.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azdac0",
+        "id": "c88776c0427c7ce5",
         "type": "comment",
-        "z": "azdat0",
-        "name": "List a folder named in the message (see the tab's description)",
-        "info": "**List a folder named in the message**\n\nThe inject sets `msg.directoryPath` to `examples/input`; the node lists it.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the list shows the entries of `examples/input`.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.directoryPath**.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.result` with the entries.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "directory-action — 04 Message source",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-action-04 from the share.\n\nList writes an array of entry metadata to Target; create/delete writes true. Dynamic create, list and delete share one node.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azda4000a",
+        "id": "3144e876e1419db4",
         "type": "azure-auth-config",
-        "z": "azdat0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azda4000",
+        "id": "ce5a5157b653c549",
         "type": "azure-file-config",
-        "z": "azdat0",
-        "name": "EDIT ME: example file share",
-        "auth": "azda4000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "3144e876e1419db4",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azda4001",
+        "id": "4f449ca4d1430219",
         "type": "inject",
-        "name": "Set msg.directoryPath",
+        "name": "1. Set msg.directoryPath",
         "props": [
             {
                 "p": "directoryPath",
-                "v": "examples/input",
+                "v": "node-red-examples/directory-action-04/input",
                 "vt": "str"
             }
         ],
@@ -49,22 +39,21 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azda4002"
+                "970878130293d1be"
             ]
-        ],
-        "z": "azdat0"
+        ]
     },
     {
-        "id": "azda4002",
+        "id": "7dbb7eef016a902d",
         "type": "azure-directory-action",
         "name": "List path from msg",
-        "config": "azda4000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "ce5a5157b653c549",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "list",
         "source": "directoryPath",
@@ -72,17 +61,16 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 430,
-        "y": 120,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "azda4003"
+                "5ae6b0e388aa170d"
             ]
-        ],
-        "z": "azdat0"
+        ]
     },
     {
-        "id": "azda4003",
+        "id": "5ae6b0e388aa170d",
         "type": "debug",
         "name": "msg.result",
         "active": true,
@@ -93,9 +81,30 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 650,
-        "y": 120,
-        "wires": [],
-        "z": "azdat0"
+        "x": 1080,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "970878130293d1be",
+        "type": "azure-directory-action",
+        "name": "Create sample folder",
+        "config": "ce5a5157b653c549",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "create",
+        "source": "node-red-examples/directory-action-04/input/nested",
+        "sourceType": "str",
+        "property": "setupResult",
+        "propertyType": "msg",
+        "recursive": true,
+        "wires": [
+            [
+                "7dbb7eef016a902d"
+            ]
+        ],
+        "x": 480,
+        "y": 140
     }
 ]

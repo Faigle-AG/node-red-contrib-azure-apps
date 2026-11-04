@@ -109,7 +109,11 @@
             semanticConfigurationType: { value: 'str' },
             additionalParameters: { value: '{}' },
             additionalParametersType: { value: 'json' },
-            output: { value: 'payload', required: true },
+            output: {
+                value: 'payload',
+                required: true,
+                validate: RED.validators.typedInput('outputType'),
+            },
             outputType: { value: 'msg' },
             outputMode: {
                 value: 'documents',
@@ -142,7 +146,7 @@
         inputs: 1,
         outputs: 1,
         icon: 'font-awesome/fa-search',
-        paletteLabel: 'ai search - query',
+        paletteLabel: 'ai-search-query',
         label: function () {
             return (
                 this.name || (this.indexName ? 'Search: ' + this.indexName : 'ai search - query')
@@ -273,7 +277,7 @@
             <div class="form-row config-node-row">
                 <label for="node-input-config">
                     <i class="fa fa-cogs"></i>
-                    Azure Config
+                    Connection
                 </label>
                 <input type="text" id="node-input-config" />
             </div>
@@ -445,7 +449,7 @@
             <div class="form-row">
                 <label for="node-input-output">
                     <i class="fa fa-sign-out"></i>
-                    Output To
+                    Target
                 </label>
                 <input type="text" id="node-input-output" />
                 <input type="hidden" id="node-input-outputType" />

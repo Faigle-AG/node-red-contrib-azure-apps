@@ -1,33 +1,24 @@
 [
     {
-        "id": "azf2t0",
-        "type": "tab",
-        "label": "azure foundry-llm \u00b7 02 Message input and custom output",
-        "disabled": true,
-        "info": "**Take the question from msg.question, answer into msg.answer**\n\nSends `msg.question` (temperature 0.2, at most 400 output tokens) and writes the answer text to `msg.answer`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set msg.question**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings.\n\n**Expected result:** `msg.answer` with the answer text.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azf2c0",
+        "id": "63e259fc14ce228c",
         "type": "comment",
-        "z": "azf2t0",
-        "name": "Take the question from msg.question, answer into msg.answer (see the tab's description)",
-        "info": "**Take the question from msg.question, answer into msg.answer**\n\nSends `msg.question` (temperature 0.2, at most 400 output tokens) and writes the answer text to `msg.answer`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set msg.question**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings.\n\n**Expected result:** `msg.answer` with the answer text.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "foundry-llm — 02 Message input and custom output",
+        "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nSource is msg.question; Target is msg.answer.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azf2000",
+        "id": "9771d26f58e4b40e",
         "type": "azure-auth-config",
-        "z": "azf2t0",
-        "name": "EDIT ME: example Foundry identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azf2001",
+        "id": "68254b44619da6a1",
         "type": "inject",
-        "name": "Set msg.question",
+        "name": "1. Set msg.question",
         "props": [
             {
                 "p": "question",
@@ -41,23 +32,22 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 120,
+        "y": 140,
         "wires": [
             [
-                "azf2002"
+                "a09dadf655215669"
             ]
-        ],
-        "z": "azf2t0"
+        ]
     },
     {
-        "id": "azf2002",
+        "id": "a09dadf655215669",
         "type": "azure-foundry-llm",
         "name": "Question to msg.answer",
-        "config": "azf2000",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT",
-        "endpointType": "env",
-        "model": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL",
-        "modelType": "env",
+        "config": "9771d26f58e4b40e",
+        "endpoint": "https://YOUR-RESOURCE.openai.azure.com",
+        "endpointType": "str",
+        "model": "YOUR-DEPLOYMENT",
+        "modelType": "str",
         "instructions": "Return a concise bullet list.",
         "instructionsType": "str",
         "input": "question",
@@ -71,17 +61,16 @@
         "timeoutMs": 120000,
         "includeRawResponse": false,
         "enableLogging": false,
-        "x": 420,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azf2003"
+                "0ed7f2ded898a9bd"
             ]
-        ],
-        "z": "azf2t0"
+        ]
     },
     {
-        "id": "azf2003",
+        "id": "0ed7f2ded898a9bd",
         "type": "debug",
         "name": "msg.answer",
         "active": true,
@@ -92,9 +81,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 640,
-        "y": 120,
-        "wires": [],
-        "z": "azf2t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

@@ -1,67 +1,51 @@
 [
     {
-        "id": "azf1t0",
-        "type": "tab",
-        "label": "azure foundry-llm \u00b7 01 Static prompt",
-        "disabled": true,
-        "info": "**Ask a Foundry model a fixed question**\n\nSends `msg.payload` with short instructions to your model deployment and writes the answer text to `msg.payload`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Ask Foundry**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings.\n\n**Expected result:** `msg.payload` with the answer text.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azf1c0",
+        "id": "0e8bea71ef0ea6a3",
         "type": "comment",
-        "z": "azf1t0",
-        "name": "Ask a Foundry model a fixed question (see the tab's description)",
-        "info": "**Ask a Foundry model a fixed question**\n\nSends `msg.payload` with short instructions to your model deployment and writes the answer text to `msg.payload`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Ask Foundry**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings.\n\n**Expected result:** `msg.payload` with the answer text.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "foundry-llm — 01 Static prompt",
+        "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nSource is a literal string in the node (static prompt).",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azf1000",
+        "id": "87a404ba066ef313",
         "type": "azure-auth-config",
-        "z": "azf1t0",
-        "name": "EDIT ME: example Foundry identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azf1001",
+        "id": "f09d58ca5428466c",
         "type": "inject",
-        "name": "Ask Foundry",
-        "props": [
-            {
-                "p": "payload",
-                "v": "Explain what Node-RED is in three short sentences.",
-                "vt": "str"
-            }
-        ],
+        "name": "1. Ask Foundry",
+        "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azf1002"
+                "81967fe45121ba35"
             ]
-        ],
-        "z": "azf1t0"
+        ]
     },
     {
-        "id": "azf1002",
+        "id": "81967fe45121ba35",
         "type": "azure-foundry-llm",
         "name": "Basic Foundry request",
-        "config": "azf1000",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT",
-        "endpointType": "env",
-        "model": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL",
-        "modelType": "env",
+        "config": "87a404ba066ef313",
+        "endpoint": "https://YOUR-RESOURCE.openai.azure.com",
+        "endpointType": "str",
+        "model": "YOUR-DEPLOYMENT",
+        "modelType": "str",
         "instructions": "Answer clearly and concisely.",
         "instructionsType": "str",
-        "input": "payload",
-        "inputType": "msg",
+        "input": "Explain what Node-RED is in three short sentences.",
+        "inputType": "str",
         "output": "payload",
         "outputType": "msg",
         "outputMode": "text",
@@ -71,17 +55,16 @@
         "timeoutMs": 120000,
         "includeRawResponse": false,
         "enableLogging": false,
-        "x": 410,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azf1003"
+                "3e508d8f7297f930"
             ]
-        ],
-        "z": "azf1t0"
+        ]
     },
     {
-        "id": "azf1003",
+        "id": "3e508d8f7297f930",
         "type": "debug",
         "name": "msg.payload",
         "active": true,
@@ -92,9 +75,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 640,
-        "y": 120,
-        "wires": [],
-        "z": "azf1t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

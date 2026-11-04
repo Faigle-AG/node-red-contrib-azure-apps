@@ -1,37 +1,28 @@
 [
     {
-        "id": "ais01t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 01 Create customers index",
-        "disabled": true,
-        "info": "**Create or update the example index**\n\nCreates (or updates) the index with a synthetic customer schema.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Create customers index**.\n\n**Effects:** Creates or changes the index definition. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais01c0",
+        "id": "beeb2a763b6e8f7a",
         "type": "comment",
-        "z": "ais01t0",
-        "name": "Create or update the example index (see the tab's description)",
-        "info": "**Create or update the example index**\n\nCreates (or updates) the index with a synthetic customer schema.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Create customers index**.\n\n**Effects:** Creates or changes the index definition. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 01 Create customers index",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nCreates/updates the example index. Run this before examples 02–06. Cleanup: delete the index in Azure after testing.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0100",
+        "id": "ce238ba0efb712e8",
         "type": "azure-auth-config",
-        "z": "ais01t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0101",
+        "id": "491cf86834b5317b",
         "type": "inject",
-        "name": "Create customers index",
+        "name": "1. Create customers index",
         "props": [
             {
                 "p": "indexDefinition",
-                "v": "{\"description\":\"Synthetic customer test data for Azure AI Search examples\",\"fields\":[{\"name\":\"id\",\"type\":\"Edm.String\",\"key\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"customer_number\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"first_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"last_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"date_of_birth\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"street\",\"type\":\"Edm.String\",\"searchable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"postal_code\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"city\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"country\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"email\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"phone\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"insurance_number\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"policy_id\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"insurance_type\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"plan\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"contract_start\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"contract_end\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"monthly_premium\",\"type\":\"Edm.Double\",\"filterable\":true,\"sortable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"currency\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"payment_interval\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"bank_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"masked_iban\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"payment_method\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"advisor\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"customer_status\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"risk_class\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"notes\",\"type\":\"Edm.String\",\"searchable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"}]}",
+                "v": "{\"description\":\"Synthetic Node-RED example customers\",\"fields\":[{\"name\":\"id\",\"type\":\"Edm.String\",\"key\":true,\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"customer_number\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"first_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"last_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"city\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"insurance_type\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"policy_id\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"customer_status\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"risk_class\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"notes\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":false,\"retrievable\":true}]}",
                 "vt": "json"
             }
         ],
@@ -40,24 +31,23 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0102"
+                "04d34dac34e121ae"
             ]
-        ],
-        "z": "ais01t0"
+        ]
     },
     {
-        "id": "ais0102",
+        "id": "04d34dac34e121ae",
         "type": "azure-ai-search-index",
         "name": "AI Search - Create index",
-        "config": "ais0100",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "config": "ce238ba0efb712e8",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "operation": "createOrUpdate",
         "definition": "indexDefinition",
         "definitionType": "msg",
@@ -66,17 +56,16 @@
         "output": "indexResult",
         "outputType": "msg",
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0103"
+                "d9568e68ec52f973"
             ]
-        ],
-        "z": "ais01t0"
+        ]
     },
     {
-        "id": "ais0103",
+        "id": "d9568e68ec52f973",
         "type": "debug",
         "name": "Index result",
         "active": true,
@@ -87,9 +76,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 120,
-        "wires": [],
-        "z": "ais01t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

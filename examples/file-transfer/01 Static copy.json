@@ -1,42 +1,32 @@
 [
     {
-        "id": "aztt0",
-        "type": "tab",
-        "label": "azure file-transfer \u00b7 01 Static copy",
-        "disabled": true,
-        "info": "**Create a file, then copy it**\n\nOne click writes `examples/copy-source.txt` and copies it to `examples/copied.txt`, in that order.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Copy settings.json** (the original name).\n\n**Effects:** Creates both files. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the copy.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "aztc0",
+        "id": "347282ca39135d01",
         "type": "comment",
-        "z": "aztt0",
-        "name": "Create a file, then copy it (see the tab's description)",
-        "info": "**Create a file, then copy it**\n\nOne click writes `examples/copy-source.txt` and copies it to `examples/copied.txt`, in that order.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Copy settings.json** (the original name).\n\n**Effects:** Creates both files. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the copy.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "file-transfer — 01 Static copy",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-transfer-01 from the share.\n\nCopy preserves the source; move removes it. For dynamic operations, createDir belongs in msg.file.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azt1000a",
+        "id": "fad45c7c7aaf8d73",
         "type": "azure-auth-config",
-        "z": "aztt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azt1000",
+        "id": "441b52356091a7a2",
         "type": "azure-file-config",
-        "z": "aztt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azt1000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "fad45c7c7aaf8d73",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azt1001",
+        "id": "e266b8a24326d03d",
         "type": "inject",
-        "name": "Copy settings.json",
+        "name": "1. Copy settings.json",
         "props": [
             {
                 "p": "payload"
@@ -49,63 +39,60 @@
         "topic": "",
         "payload": "Temporary Azure file to move",
         "payloadType": "str",
-        "x": 230,
-        "y": 180,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azt1004"
+                "06098e249b4201bb"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt1004",
+        "id": "06098e249b4201bb",
         "type": "azure-file-write",
         "name": "Create copy-source.txt",
-        "config": "azt1000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "441b52356091a7a2",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "write",
-        "target": "examples/copy-source.txt",
+        "target": "node-red-examples/file-transfer-01/copy-source.txt",
         "targetType": "str",
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 470,
-        "y": 180,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azt1002"
+                "9b336e6bd832b433"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt1002",
+        "id": "9b336e6bd832b433",
         "type": "azure-file-transfer",
         "name": "Copy source",
-        "config": "azt1000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "441b52356091a7a2",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "copy",
-        "source": "examples/copy-source.txt",
+        "source": "node-red-examples/file-transfer-01/copy-source.txt",
         "sourceType": "str",
-        "destination": "examples/copied.txt",
+        "destination": "node-red-examples/file-transfer-01/copied.txt",
         "destinationType": "str",
         "createDir": true,
-        "x": 710,
-        "y": 180,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "azt1003"
+                "fb0420a3f5a629f7"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt1003",
+        "id": "fb0420a3f5a629f7",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -116,9 +103,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 920,
-        "y": 180,
-        "wires": [],
-        "z": "aztt0"
+        "x": 1080,
+        "y": 140,
+        "wires": []
     }
 ]

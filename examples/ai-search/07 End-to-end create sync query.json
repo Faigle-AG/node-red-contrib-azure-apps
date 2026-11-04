@@ -1,42 +1,33 @@
 [
     {
-        "id": "ais07t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 07 End-to-end create sync query",
-        "disabled": true,
-        "info": "**Create, sync and query in one click**\n\nCreates the index, uploads the synthetic customers and queries them, in that order.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Create, sync and query**.\n\n**Effects:** Creates or changes the index and its documents. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais07c0",
+        "id": "3c3e6e28fea2dcea",
         "type": "comment",
-        "z": "ais07t0",
-        "name": "Create, sync and query in one click (see the tab's description)",
-        "info": "**Create, sync and query in one click**\n\nCreates the index, uploads the synthetic customers and queries them, in that order.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Create, sync and query**.\n\n**Effects:** Creates or changes the index and its documents. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 07 End-to-end create sync query",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nClick 1 to create the index and upsert the documents. After sync succeeds, click 2 to query. Search indexing is asynchronous; retry 2 if the result is initially empty. Cleanup: delete the example index in Azure.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0700",
+        "id": "eb94ec17144adc18",
         "type": "azure-auth-config",
-        "z": "ais07t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0701",
+        "id": "0cf9e2fb0d61bde3",
         "type": "inject",
-        "name": "Create, sync and query",
+        "name": "1. Create index and sync samples",
         "props": [
             {
                 "p": "indexDefinition",
-                "v": "{\"description\":\"Synthetic customer test data for Azure AI Search examples\",\"fields\":[{\"name\":\"id\",\"type\":\"Edm.String\",\"key\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"customer_number\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"first_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"last_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"date_of_birth\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"street\",\"type\":\"Edm.String\",\"searchable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"postal_code\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"city\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"sortable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"country\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"email\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"phone\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"insurance_number\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"policy_id\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"insurance_type\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"plan\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"contract_start\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"contract_end\",\"type\":\"Edm.String\",\"filterable\":true,\"sortable\":true,\"retrievable\":true},{\"name\":\"monthly_premium\",\"type\":\"Edm.Double\",\"filterable\":true,\"sortable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"currency\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"payment_interval\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"bank_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"masked_iban\",\"type\":\"Edm.String\",\"filterable\":true,\"retrievable\":true},{\"name\":\"payment_method\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"advisor\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"facetable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"},{\"name\":\"customer_status\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"risk_class\",\"type\":\"Edm.String\",\"filterable\":true,\"facetable\":true,\"retrievable\":true},{\"name\":\"notes\",\"type\":\"Edm.String\",\"searchable\":true,\"retrievable\":true,\"analyzer\":\"en.microsoft\"}]}",
+                "v": "{\"description\":\"Synthetic Node-RED example customers\",\"fields\":[{\"name\":\"id\",\"type\":\"Edm.String\",\"key\":true,\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"customer_number\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"first_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"last_name\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"city\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"insurance_type\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":true,\"retrievable\":true},{\"name\":\"policy_id\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"customer_status\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"risk_class\",\"type\":\"Edm.String\",\"searchable\":false,\"filterable\":true,\"retrievable\":true},{\"name\":\"notes\",\"type\":\"Edm.String\",\"searchable\":true,\"filterable\":false,\"retrievable\":true}]}",
                 "vt": "json"
             },
             {
                 "p": "customers",
-                "v": "{\"value\":[{\"@search.action\":\"upload\",\"id\":\"K0001\",\"customer_number\":\"K-100001\",\"first_name\":\"Anna\",\"last_name\":\"Keller\",\"date_of_birth\":\"1987-03-14\",\"street\":\"Musterstrasse 12\",\"postal_code\":\"8001\",\"city\":\"Zuerich\",\"country\":\"Switzerland\",\"email\":\"anna.keller@example.test\",\"phone\":\"+41 79 000 00 01\",\"insurance_number\":\"VERS-CH-100001\",\"policy_id\":\"POL-HAUS-2026-001\",\"insurance_type\":\"Household contents insurance\",\"plan\":\"Comfort\",\"contract_start\":\"2024-01-01\",\"contract_end\":\"2027-12-31\",\"monthly_premium\":42.5,\"currency\":\"CHF\",\"payment_interval\":\"monthly\",\"bank_name\":\"Sample Bank\",\"masked_iban\":\"CH00 TEST 0000 0000 0000 1\",\"payment_method\":\"Direct debit\",\"advisor\":\"Markus Steiner\",\"customer_status\":\"active\",\"risk_class\":\"low\",\"notes\":\"Customer prefers digital correspondence. No open claims.\"},{\"@search.action\":\"upload\",\"id\":\"K0002\",\"customer_number\":\"K-100002\",\"first_name\":\"Lukas\",\"last_name\":\"Meier\",\"date_of_birth\":\"1979-11-02\",\"street\":\"Beispielweg 8\",\"postal_code\":\"3001\",\"city\":\"Bern\",\"country\":\"Switzerland\",\"email\":\"lukas.meier@example.test\",\"phone\":\"+41 79 000 00 02\",\"insurance_number\":\"VERS-CH-100002\",\"policy_id\":\"POL-AUTO-2026-014\",\"insurance_type\":\"Motor vehicle insurance\",\"plan\":\"Premium\",\"contract_start\":\"2025-06-01\",\"contract_end\":\"2028-05-31\",\"monthly_premium\":118.9,\"currency\":\"CHF\",\"payment_interval\":\"monthly\",\"bank_name\":\"Example Bank\",\"masked_iban\":\"CH00 TEST 0000 0000 0000 2\",\"payment_method\":\"Invoice\",\"advisor\":\"Sandra Baumann\",\"customer_status\":\"active\",\"risk_class\":\"medium\",\"notes\":\"The insured object is a passenger car. The most recent claim has been closed.\"},{\"@search.action\":\"upload\",\"id\":\"K0003\",\"customer_number\":\"K-100003\",\"first_name\":\"Sophie\",\"last_name\":\"Fischer\",\"date_of_birth\":\"1992-07-21\",\"street\":\"Testgasse 4\",\"postal_code\":\"4051\",\"city\":\"Basel\",\"country\":\"Switzerland\",\"email\":\"sophie.fischer@example.test\",\"phone\":\"+41 79 000 00 03\",\"insurance_number\":\"VERS-CH-100003\",\"policy_id\":\"POL-RECHT-2025-122\",\"insurance_type\":\"Legal expenses insurance\",\"plan\":\"Private Plus\",\"contract_start\":\"2023-09-15\",\"contract_end\":\"2026-09-14\",\"monthly_premium\":29.0,\"currency\":\"CHF\",\"payment_interval\":\"monthly\",\"bank_name\":\"Test Bank\",\"masked_iban\":\"CH00 TEST 0000 0000 0000 3\",\"payment_method\":\"Direct debit\",\"advisor\":\"Markus Steiner\",\"customer_status\":\"renewal_pending\",\"risk_class\":\"low\",\"notes\":\"Contract renewal has not yet been confirmed.\"}]}",
+                "v": "[{\"id\":\"K0001\",\"customer_number\":\"K-100001\",\"first_name\":\"Anna\",\"last_name\":\"Keller\",\"city\":\"Zurich\",\"insurance_type\":\"Household contents insurance\",\"policy_id\":\"EX-001\",\"customer_status\":\"active\",\"risk_class\":\"low\",\"notes\":\"Synthetic example. Prefers digital correspondence.\"},{\"id\":\"K0002\",\"customer_number\":\"K-100002\",\"first_name\":\"Lukas\",\"last_name\":\"Meier\",\"city\":\"Bern\",\"insurance_type\":\"Motor vehicle insurance\",\"policy_id\":\"EX-002\",\"customer_status\":\"active\",\"risk_class\":\"medium\",\"notes\":\"Synthetic example. No real customer data.\"},{\"id\":\"K0003\",\"customer_number\":\"K-100003\",\"first_name\":\"Sophie\",\"last_name\":\"Fischer\",\"city\":\"Basel\",\"insurance_type\":\"Legal expenses insurance\",\"policy_id\":\"EX-003\",\"customer_status\":\"renewal_pending\",\"risk_class\":\"low\",\"notes\":\"Synthetic example. Renewal pending.\"}]",
                 "vt": "json"
             },
             {
@@ -50,24 +41,23 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 170,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0702"
+                "fb2d2c28d81a6fb9"
             ]
-        ],
-        "z": "ais07t0"
+        ]
     },
     {
-        "id": "ais0702",
+        "id": "fb2d2c28d81a6fb9",
         "type": "azure-ai-search-index",
         "name": "1. Create/update index",
-        "config": "ais0700",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "config": "eb94ec17144adc18",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "operation": "createOrUpdate",
         "definition": "indexDefinition",
         "definitionType": "msg",
@@ -76,23 +66,22 @@
         "output": "indexResult",
         "outputType": "msg",
         "enableLogging": false,
-        "x": 420,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0703"
+                "090d444f80d1f1db"
             ]
-        ],
-        "z": "ais07t0"
+        ]
     },
     {
-        "id": "ais0703",
+        "id": "090d444f80d1f1db",
         "type": "azure-ai-search-sync",
         "name": "2. Sync customers",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "documents": "customers",
         "documentsType": "msg",
         "action": "mergeOrUpload",
@@ -103,25 +92,24 @@
         "outputType": "msg",
         "outputMode": "summary",
         "enableLogging": false,
-        "x": 650,
-        "y": 120,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "ais0704"
+                "9815f6a49799f9a0"
             ]
         ],
-        "z": "ais07t0",
-        "config": "ais0700"
+        "config": "eb94ec17144adc18"
     },
     {
-        "id": "ais0704",
+        "id": "0061220c25e18ca6",
         "type": "azure-ai-search-query",
         "name": "3. Query customers",
-        "config": "ais0700",
-        "endpoint": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-        "endpointType": "env",
-        "indexName": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-        "indexNameType": "env",
+        "config": "eb94ec17144adc18",
+        "endpoint": "https://YOUR-SERVICE.search.windows.net",
+        "endpointType": "str",
+        "indexName": "node-red-example-customers",
+        "indexNameType": "str",
         "query": "searchText",
         "queryType": "msg",
         "querySyntax": "simple",
@@ -140,14 +128,13 @@
         "outputMode": "documents",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 880,
-        "y": 120,
+        "x": 480,
+        "y": 260,
         "wires": [
             [
-                "ais0705"
+                "707c02f8688fd0f2"
             ]
         ],
-        "z": "ais07t0",
         "querySyntaxType": "str",
         "searchModeType": "str",
         "searchFieldsType": "str",
@@ -162,7 +149,7 @@
         "enableLoggingType": "bool"
     },
     {
-        "id": "ais0705",
+        "id": "707c02f8688fd0f2",
         "type": "debug",
         "name": "End-to-end result",
         "active": true,
@@ -170,12 +157,49 @@
         "console": false,
         "tostatus": false,
         "complete": "true",
-        "targetType": "full",
+        "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1100,
-        "y": 120,
+        "x": 780,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "9815f6a49799f9a0",
+        "type": "debug",
+        "name": "msg.syncResult",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "syncResult",
+        "targetType": "msg",
         "wires": [],
-        "z": "ais07t0"
+        "x": 1080,
+        "y": 140
+    },
+    {
+        "id": "ac6fab5845ab4d5c",
+        "type": "inject",
+        "name": "2. Query after indexing",
+        "props": [
+            {
+                "p": "searchText",
+                "v": "Household contents insurance",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "0061220c25e18ca6"
+            ]
+        ],
+        "x": 180,
+        "y": 260
     }
 ]

@@ -46,12 +46,12 @@ describe('azure-document-intelligence: close during in-flight work (2.8b)', func
         });
     });
 
-    function load() {
+    function load(authType = 'entra') {
         tokens = tokenControl();
         return helper.load(
             [fakeAuthConfig(tokens), documentIntelligenceNode],
             [
-                { id: 'auth', type: 'azure-auth-config' },
+                { id: 'auth', type: 'azure-auth-config', authType },
                 {
                     id: 'n1',
                     type: 'azure-document-intelligence',
@@ -134,6 +134,24 @@ describe('azure-document-intelligence: close during in-flight work (2.8b)', func
         await n1.close();
         await settle();
         assert.equal(fetches.requests[0].options.signal?.aborted, true);
+        assertQuiet(assert, seen);
+    });
+
+    it('API-key submission uses no token lookup and aborts quietly on close', async function () {
+        await load('apiKey');
+        const n1 = helper.getNode('n1');
+        n1.receive({ payload: 'https://fake.invalid/doc.pdf' });
+        await settle();
+        assert.equal(tokens.calls, 0);
+        assert.equal(
+            fetches.requests[0].options.headers['Ocp-Apim-Subscription-Key'],
+            'test-api-key',
+        );
+        assert.equal(fetches.requests[0].options.headers.Authorization, undefined);
+        const seen = observe(helper, n1);
+        await n1.close();
+        await settle();
+        assert.equal(fetches.requests[0].options.signal.aborted, true);
         assertQuiet(assert, seen);
     });
 

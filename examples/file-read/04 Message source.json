@@ -1,46 +1,36 @@
 [
     {
-        "id": "azrt0",
-        "type": "tab",
-        "label": "azure file-read \u00b7 04 Message source",
-        "disabled": true,
-        "info": "**Take the share-relative path from the message**\n\nThe inject sets `msg.filename`; the node reads that path from the share.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`).\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.filename**.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` with `data`.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azrc0",
+        "id": "e6b91e0e468b074e",
         "type": "comment",
-        "z": "azrt0",
-        "name": "Take the share-relative path from the message (see the tab's description)",
-        "info": "**Take the share-relative path from the message**\n\nThe inject sets `msg.filename`; the node reads that path from the share.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`).\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set msg.filename**.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` with `data`.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "file-read — 04 Message source",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-read-04 from the share.\n\nThe setup writes a text sample; read returns a Buffer in the configured Target. Check missing file returns exists: false.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azr4000a",
+        "id": "248465798e9661c1",
         "type": "azure-auth-config",
-        "z": "azrt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azr4000",
+        "id": "9f5c322ad62b684d",
         "type": "azure-file-config",
-        "z": "azrt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azr4000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "248465798e9661c1",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azr4001",
+        "id": "98eb867cc1da9df2",
         "type": "inject",
-        "name": "Set msg.filename",
+        "name": "1. Set msg.filename",
         "props": [
             {
                 "p": "filename",
-                "v": "examples/input/settings.json",
+                "v": "node-red-examples/file-read-04/input/settings.json",
                 "vt": "str"
             }
         ],
@@ -50,21 +40,20 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 120,
+        "y": 140,
         "wires": [
             [
-                "azr4002"
+                "6543fe5739488a85"
             ]
-        ],
-        "z": "azrt0"
+        ]
     },
     {
-        "id": "azr4002",
+        "id": "e5efb4cac2bef62d",
         "type": "azure-file-read",
         "name": "Read path from msg.filename",
-        "config": "azr4000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "9f5c322ad62b684d",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "target": "file",
         "targetType": "msg",
         "dynamic": false,
@@ -73,17 +62,16 @@
         "actionStat": true,
         "source": "filename",
         "sourceType": "msg",
-        "x": 450,
-        "y": 120,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "azr4003"
+                "faf59b7e4d860272"
             ]
-        ],
-        "z": "azrt0"
+        ]
     },
     {
-        "id": "azr4003",
+        "id": "faf59b7e4d860272",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -94,9 +82,30 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 690,
-        "y": 120,
-        "wires": [],
-        "z": "azrt0"
+        "x": 1080,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "6543fe5739488a85",
+        "type": "azure-file-write",
+        "name": "Create sample file",
+        "config": "9f5c322ad62b684d",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "write",
+        "target": "node-red-examples/file-read-04/input/settings.json",
+        "targetType": "str",
+        "data": "Hello from Node-RED!\n",
+        "dataType": "str",
+        "createDir": true,
+        "wires": [
+            [
+                "e5efb4cac2bef62d"
+            ]
+        ],
+        "x": 480,
+        "y": 140
     }
 ]

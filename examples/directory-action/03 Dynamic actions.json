@@ -1,46 +1,36 @@
 [
     {
-        "id": "azdat0",
-        "type": "tab",
-        "label": "azure directory-action \u00b7 03 Dynamic actions",
-        "disabled": true,
-        "info": "**Folder actions per message**\n\nWith **Load from msg.file**, each message names its action and path.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic create**, **Dynamic list**, **Dynamic delete** in order.\n\n**Effects:** Creates, lists and recursively deletes `examples/dynamic`. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** the list shows `nested`.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azdac0",
+        "id": "01eb32444047dcd9",
         "type": "comment",
-        "z": "azdat0",
-        "name": "Folder actions per message (see the tab's description)",
-        "info": "**Folder actions per message**\n\nWith **Load from msg.file**, each message names its action and path.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic create**, **Dynamic list**, **Dynamic delete** in order.\n\n**Effects:** Creates, lists and recursively deletes `examples/dynamic`. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** the list shows `nested`.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "directory-action — 03 Dynamic actions",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-action-03 from the share.\n\nList writes an array of entry metadata to Target; create/delete writes true. Dynamic create, list and delete share one node.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azda3000a",
+        "id": "5d35e0391cfe61b2",
         "type": "azure-auth-config",
-        "z": "azdat0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azda3000",
+        "id": "3355bd6116ec2a05",
         "type": "azure-file-config",
-        "z": "azdat0",
-        "name": "EDIT ME: example file share",
-        "auth": "azda3000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "5d35e0391cfe61b2",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azda3001",
+        "id": "a6314ff44e608421",
         "type": "inject",
-        "name": "Dynamic create",
+        "name": "1. Dynamic create",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"create\",\"path\":\"examples/dynamic/nested\",\"recursive\":true}",
+                "v": "{\"action\":\"create\",\"path\":\"node-red-examples/directory-action-03/dynamic/nested\",\"recursive\":true}",
                 "vt": "json"
             }
         ],
@@ -49,48 +39,22 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 80,
-        "wires": [
-            [
-                "azda3004"
-            ]
-        ],
-        "z": "azdat0"
-    },
-    {
-        "id": "azda3002",
-        "type": "inject",
-        "name": "Dynamic list",
-        "props": [
-            {
-                "p": "file",
-                "v": "{\"action\":\"list\",\"path\":\"examples/dynamic\"}",
-                "vt": "json"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 5,
-        "topic": "",
-        "x": 160,
+        "x": 180,
         "y": 140,
         "wires": [
             [
-                "azda3004"
+                "3f913032d50a5a07"
             ]
-        ],
-        "z": "azdat0"
+        ]
     },
     {
-        "id": "azda3003",
+        "id": "cb2773600df9b423",
         "type": "inject",
-        "name": "Dynamic delete",
+        "name": "2. Dynamic list",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"delete\",\"path\":\"examples/dynamic\",\"recursive\":true}",
+                "v": "{\"action\":\"list\",\"path\":\"node-red-examples/directory-action-03/dynamic\"}",
                 "vt": "json"
             }
         ],
@@ -99,22 +63,45 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 200,
+        "x": 180,
+        "y": 260,
         "wires": [
             [
-                "azda3004"
+                "3f913032d50a5a07"
             ]
-        ],
-        "z": "azdat0"
+        ]
     },
     {
-        "id": "azda3004",
+        "id": "7de69346e501cbbc",
+        "type": "inject",
+        "name": "3. Dynamic delete",
+        "props": [
+            {
+                "p": "file",
+                "v": "{\"action\":\"delete\",\"path\":\"node-red-examples/directory-action-03/dynamic\",\"recursive\":true}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 5,
+        "topic": "",
+        "x": 180,
+        "y": 380,
+        "wires": [
+            [
+                "3f913032d50a5a07"
+            ]
+        ]
+    },
+    {
+        "id": "3f913032d50a5a07",
         "type": "azure-directory-action",
         "name": "Dynamic directory action",
-        "config": "azda3000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "3355bd6116ec2a05",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": true,
         "action": "list",
         "source": "",
@@ -122,17 +109,16 @@
         "property": "file.content",
         "propertyType": "msg",
         "recursive": true,
-        "x": 440,
+        "x": 480,
         "y": 140,
         "wires": [
             [
-                "azda3005"
+                "fdc6b32d4b1a6fbf"
             ]
-        ],
-        "z": "azdat0"
+        ]
     },
     {
-        "id": "azda3005",
+        "id": "fdc6b32d4b1a6fbf",
         "type": "debug",
         "name": "msg",
         "active": true,
@@ -143,9 +129,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 680,
+        "x": 780,
         "y": 140,
-        "wires": [],
-        "z": "azdat0"
+        "wires": []
     }
 ]

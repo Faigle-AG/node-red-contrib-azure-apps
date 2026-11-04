@@ -8,6 +8,7 @@ import html from 'eslint-plugin-html';
 import eslintConfigPrettier from 'eslint-config-prettier';
 
 export default defineConfig([
+    { ignores: ['playwright-report/**', 'test-results/**', 'test/visual/snapshots/**'] },
     {
         ignores: [
             '**/node_modules/**',

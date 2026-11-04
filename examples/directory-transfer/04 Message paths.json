@@ -1,51 +1,41 @@
 [
     {
-        "id": "azdtt0",
-        "type": "tab",
-        "label": "azure directory-transfer \u00b7 04 Message paths",
-        "disabled": true,
-        "info": "**Take both folder paths from the message**\n\nThe inject sets both paths; the node copies the folder.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the copy contains it.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set source + destination**.\n\n**Effects:** Creates the copy. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the copy.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azdtc0",
+        "id": "ee8a6ea8d776f716",
         "type": "comment",
-        "z": "azdtt0",
-        "name": "Take both folder paths from the message (see the tab's description)",
-        "info": "**Take both folder paths from the message**\n\nThe inject sets both paths; the node copies the folder.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the copy contains it.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set source + destination**.\n\n**Effects:** Creates the copy. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the copy.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "directory-transfer — 04 Message paths",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-transfer-04 from the share.\n\nCopies/moves a directory tree. Use an unused destination or remove the previous example folder before repeating a move.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azdt4000a",
+        "id": "29756e732bbd97f1",
         "type": "azure-auth-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azdt4000",
+        "id": "c16c8e99c200559c",
         "type": "azure-file-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azdt4000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "29756e732bbd97f1",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azdt4001",
+        "id": "2a9f701a99d32fe9",
         "type": "inject",
-        "name": "Set source + destination",
+        "name": "1. Set source + destination",
         "props": [
             {
                 "p": "sourcePath",
-                "v": "examples/input",
+                "v": "node-red-examples/directory-transfer-04/input",
                 "vt": "str"
             },
             {
                 "p": "destinationPath",
-                "v": "examples/from-message",
+                "v": "node-red-examples/directory-transfer-04/from-message",
                 "vt": "str"
             }
         ],
@@ -54,22 +44,21 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azdt4002"
+                "9dbd1040eebb9ee1"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt4002",
+        "id": "687e91581f8a35a4",
         "type": "azure-directory-transfer",
         "name": "Copy paths from msg",
-        "config": "azdt4000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "c16c8e99c200559c",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "copy",
         "source": "sourcePath",
@@ -77,17 +66,16 @@
         "destination": "destinationPath",
         "destinationType": "msg",
         "recursive": true,
-        "x": 440,
-        "y": 120,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "azdt4003"
+                "710e9c056cca9b67"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt4003",
+        "id": "710e9c056cca9b67",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -98,9 +86,30 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 680,
-        "y": 120,
-        "wires": [],
-        "z": "azdtt0"
+        "x": 1080,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "9dbd1040eebb9ee1",
+        "type": "azure-directory-action",
+        "name": "Create sample folder",
+        "config": "c16c8e99c200559c",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "create",
+        "source": "node-red-examples/directory-transfer-04/input/nested",
+        "sourceType": "str",
+        "property": "setupResult",
+        "propertyType": "msg",
+        "recursive": true,
+        "wires": [
+            [
+                "687e91581f8a35a4"
+            ]
+        ],
+        "x": 480,
+        "y": 140
     }
 ]

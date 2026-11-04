@@ -1,46 +1,54 @@
 [
     {
-        "id": "azdtt0",
-        "type": "tab",
-        "label": "azure directory-transfer \u00b7 03 Dynamic actions",
-        "disabled": true,
-        "info": "**Copy and move folders per message**\n\nWith **Load from msg.file**, each message names its action and paths.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the copy and the moved folder contain it.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic copy**, then **Dynamic move**.\n\n**Effects:** Creates a copy, then moves it under `examples/archive/`. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` after each step.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azdtc0",
+        "id": "196161d23cece2f3",
         "type": "comment",
-        "z": "azdtt0",
-        "name": "Copy and move folders per message (see the tab's description)",
-        "info": "**Copy and move folders per message**\n\nWith **Load from msg.file**, each message names its action and paths.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`); the copy and the moved folder contain it.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic copy**, then **Dynamic move**.\n\n**Effects:** Creates a copy, then moves it under `examples/archive/`. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` after each step.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "directory-transfer — 03 Dynamic actions",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-transfer-03 from the share.\n\nCopies/moves a directory tree. Use an unused destination or remove the previous example folder before repeating a move.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azdt3000a",
+        "id": "85479564739195a4",
+        "type": "inject",
+        "name": "1. Create sample",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "a5996c6374d87228"
+            ]
+        ],
+        "x": 180,
+        "y": 140
+    },
+    {
+        "id": "7ea1e2431e6083d7",
         "type": "azure-auth-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azdt3000",
+        "id": "ad5ae457c42c427c",
         "type": "azure-file-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azdt3000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "7ea1e2431e6083d7",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azdt3001",
+        "id": "d7ca68a5aa33a29f",
         "type": "inject",
-        "name": "Dynamic copy",
+        "name": "2. Dynamic copy",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"copy\",\"source\":\"examples/input\",\"destination\":\"examples/dynamic-copy\",\"recursive\":true}",
+                "v": "{\"action\":\"copy\",\"source\":\"node-red-examples/directory-transfer-03/input\",\"destination\":\"node-red-examples/directory-transfer-03/dynamic-copy\",\"recursive\":true}",
                 "vt": "json"
             }
         ],
@@ -49,23 +57,22 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 90,
+        "x": 180,
+        "y": 260,
         "wires": [
             [
-                "azdt3003"
+                "89f34c98683ec9e5"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt3002",
+        "id": "2a07c13e7f207310",
         "type": "inject",
-        "name": "Dynamic move",
+        "name": "3. Dynamic move",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"move\",\"source\":\"examples/dynamic-copy\",\"destination\":\"examples/archive/dynamic-moved\",\"recursive\":true}",
+                "v": "{\"action\":\"move\",\"source\":\"node-red-examples/directory-transfer-03/dynamic-copy\",\"destination\":\"node-red-examples/directory-transfer-03/archive/dynamic-moved\",\"recursive\":true}",
                 "vt": "json"
             }
         ],
@@ -74,22 +81,21 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 160,
+        "x": 180,
+        "y": 380,
         "wires": [
             [
-                "azdt3003"
+                "89f34c98683ec9e5"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt3003",
+        "id": "89f34c98683ec9e5",
         "type": "azure-directory-transfer",
         "name": "Dynamic directory transfer",
-        "config": "azdt3000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "ad5ae457c42c427c",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": true,
         "action": "move",
         "source": "",
@@ -97,17 +103,16 @@
         "destination": "",
         "destinationType": "str",
         "recursive": true,
-        "x": 440,
-        "y": 125,
+        "x": 480,
+        "y": 260,
         "wires": [
             [
-                "azdt3004"
+                "769af62318257316"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt3004",
+        "id": "769af62318257316",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -118,9 +123,44 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 690,
-        "y": 125,
+        "x": 780,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "a5996c6374d87228",
+        "type": "azure-directory-action",
+        "name": "Create sample folder",
+        "config": "ad5ae457c42c427c",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "create",
+        "source": "node-red-examples/directory-transfer-03/input/nested",
+        "sourceType": "str",
+        "property": "setupResult",
+        "propertyType": "msg",
+        "recursive": true,
+        "wires": [
+            [
+                "cc44b427655e2fb0"
+            ]
+        ],
+        "x": 480,
+        "y": 140
+    },
+    {
+        "id": "cc44b427655e2fb0",
+        "type": "debug",
+        "name": "msg.setupResult",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "setupResult",
+        "targetType": "msg",
         "wires": [],
-        "z": "azdtt0"
+        "x": 780,
+        "y": 140
     }
 ]

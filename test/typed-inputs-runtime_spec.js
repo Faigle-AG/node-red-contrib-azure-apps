@@ -570,25 +570,21 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
             });
         }
 
-        // The User ID (EU), configured on the email configuration and read by the email nodes.
-        for (const type of ['str', 'env']) {
+        // Mailbox values are evaluated per input, including context and message values.
+        for (const type of VALUE) {
             it(`email-config userId of type ${type}, read by email-read`, async function () {
-                process.env.TYPED_29_VALUE = 'user29';
-                const n1 = await load(
-                    'azure-email-read',
-                    {},
-                    {
-                        configs: [
-                            AUTH,
-                            {
-                                ...EMAIL_CONFIG,
-                                userId: type === 'env' ? 'TYPED_29_VALUE' : 'user29',
-                                userIdType: type,
-                            },
-                        ],
-                    },
-                );
-                const result = await run(n1, {});
+                const [context, configured, msg] = representative(type, 'user29');
+                const n1 = await load('azure-email-read', context, {
+                    configs: [
+                        AUTH,
+                        {
+                            ...EMAIL_CONFIG,
+                            userId: configured,
+                            userIdType: type,
+                        },
+                    ],
+                });
+                const result = await run(n1, msg);
                 assert.ok(result.msg, result.err && result.err.message);
                 assert.match(fixture.requests[0].url, /\/users\/user29\//);
             });
@@ -659,7 +655,7 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
     describe('T2 the email nodes check the User ID against its offer', function () {
         const CANDIDATES = ['str', 'num', 'bool', 'json', 'bin', 're', 'date', 'jsonata', 'env'];
         for (const nodeType of ['azure-email-read', 'azure-email-transfer', 'azure-email-write']) {
-            it(`${nodeType} accepts exactly str and env`, async function () {
+            it(`${nodeType} accepts exactly the shared text-value types`, async function () {
                 const accepted = [];
                 for (const type of [
                     ...CANDIDATES,
@@ -682,7 +678,14 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
                     const message = `User ID type '${type}' is not supported`;
                     if (!(result.err && result.err.message === message)) accepted.push(type);
                 }
-                assert.deepEqual(accepted.sort(), ['env', 'str']);
+                assert.deepEqual(accepted.sort(), [
+                    'env',
+                    'flow',
+                    'global',
+                    'jsonata',
+                    'msg',
+                    'str',
+                ]);
             });
         }
     });

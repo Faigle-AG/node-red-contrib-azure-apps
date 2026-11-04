@@ -1,62 +1,51 @@
 [
     {
-        "id": "azett0",
-        "type": "tab",
-        "label": "azure email-transfer \u00b7 02 Read newest then archive",
-        "disabled": true,
-        "info": "**Read the first returned Inbox message, then archive it**\n\nReads the first message Graph returns from the Inbox and moves it to Archive, in that order. The node sets no sort order, so this is not necessarily the newest message (the filename says \"newest\"; it is kept).\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Read first returned Inbox message**.\n\n**Effects:** Moves that Inbox message; not undone automatically. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.email` describing the move.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azetc0",
+        "id": "bf0b62ae849ac314",
         "type": "comment",
-        "z": "azett0",
-        "name": "Read the first returned Inbox message, then archive it (see the tab's description)",
-        "info": "**Read the first returned Inbox message, then archive it**\n\nReads the first message Graph returns from the Inbox and moves it to Archive, in that order. The node sets no sort order, so this is not necessarily the newest message (the filename says \"newest\"; it is kept).\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Read first returned Inbox message**.\n\n**Effects:** Moves that Inbox message; not undone automatically. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.email` describing the move.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-transfer — 02 Read newest then archive",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup. If the mailbox is empty, the second branch shows count: 0 and does not attempt a move. This reads the first returned message, not necessarily the newest.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azet2000a",
+        "id": "a401b0040ed2cbf8",
         "type": "azure-auth-config",
-        "z": "azett0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azet2000",
+        "id": "2783e998ce1bd42b",
         "type": "azure-email-config",
-        "z": "azett0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azet2000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "a401b0040ed2cbf8",
+        "userId": "test-mailbox@example.com",
+        "userIdType": "str"
     },
     {
-        "id": "azet2001",
+        "id": "c60f1e6ea2f40300",
         "type": "inject",
-        "name": "Read first returned Inbox message",
+        "name": "1. Read first returned Inbox message",
         "props": [],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 240,
-        "y": 260,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azet2002"
+                "53cde63d0025e32a"
             ]
-        ],
-        "z": "azett0"
+        ]
     },
     {
-        "id": "azet2002",
+        "id": "53cde63d0025e32a",
         "type": "azure-email-read",
         "name": "Read one Inbox message",
-        "config": "azet2000",
+        "config": "2783e998ce1bd42b",
         "dynamic": false,
         "folderId": "inbox",
         "folderName": "Inbox",
@@ -64,49 +53,76 @@
         "downloadAttachments": false,
         "output": "emails",
         "outputType": "msg",
-        "x": 510,
-        "y": 260,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azet2003"
+                "d74b10de24cce44b"
             ]
-        ],
-        "z": "azett0"
+        ]
     },
     {
-        "id": "azet2003",
+        "id": "2ae99b4abaf47a56",
         "type": "azure-email-transfer",
         "name": "Move first result to Archive",
-        "config": "azet2000",
+        "config": "2783e998ce1bd42b",
         "dynamic": false,
         "messageId": "emails.list[0].id",
         "messageIdType": "msg",
         "destinationId": "archive",
         "destinationName": "Archive",
-        "x": 780,
-        "y": 260,
+        "x": 1080,
+        "y": 140,
         "wires": [
             [
-                "azet2004"
+                "7005ffcafedc3e34"
             ]
-        ],
-        "z": "azett0"
+        ]
     },
     {
-        "id": "azet2004",
+        "id": "7005ffcafedc3e34",
         "type": "debug",
-        "name": "msg.email",
+        "name": "Complete message",
         "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
-        "complete": "email",
+        "complete": "true",
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1010,
-        "y": 260,
-        "wires": [],
-        "z": "azett0"
+        "x": 1380,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "d74b10de24cce44b",
+        "type": "switch",
+        "name": "Inbox has a message?",
+        "property": "emails.count",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "gt",
+                "v": "0",
+                "vt": "num"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "wires": [
+            [
+                "2ae99b4abaf47a56"
+            ],
+            [
+                "7005ffcafedc3e34"
+            ]
+        ],
+        "x": 780,
+        "y": 140
     }
 ]

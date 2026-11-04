@@ -35,7 +35,10 @@
                 },
             },
             sourceType: { value: 'str' },
-            property: { value: 'file.content' },
+            property: {
+                value: 'file.content',
+                validate: RED.validators.typedInput('propertyType'),
+            },
             propertyType: { value: 'msg' },
             recursive: { value: true },
         },
@@ -79,7 +82,7 @@
                 $('#row-recursive').toggle(action === 'create' || action === 'delete');
                 $('#row-recursive label').html(
                     action === 'delete'
-                        ? '<i class="fa fa-trash"></i> Delete recursive inner folders'
+                        ? '<i class="fa fa-trash"></i> Delete recursively'
                         : '<i class="fa fa-plus"></i> Create parent folders',
                 );
                 $('#node-input-source').trigger('change');
@@ -110,7 +113,7 @@
         <div class="form-row config-node-row">
             <label for="node-input-config">
                 <i class="fa fa-cogs"></i>
-                <span>Azure Files Config</span>
+                <span>Connection</span>
             </label>
             <input type="text" id="node-input-config" />
         </div>
@@ -118,7 +121,7 @@
         <div class="form-row">
             <label for="node-input-shareName">
                 <i class="fa fa-hdd-o"></i>
-                <span>Share Name</span>
+                <span>Share name</span>
             </label>
             <input type="text" id="node-input-shareName" />
             <input type="hidden" id="node-input-shareNameType" />
@@ -128,7 +131,7 @@
             <input type="checkbox" id="node-input-dynamic" />
             <label for="node-input-dynamic">
                 <i class="fa fa-usb"></i>
-                Load from msg.file
+                Load configuration from msg.file
             </label>
         </div>
 
@@ -160,7 +163,7 @@
             <div class="form-row">
                 <label for="node-input-source">
                     <i class="fa fa-folder-open"></i>
-                    Source Path
+                    Source path
                 </label>
                 <input
                     type="text"
@@ -182,7 +185,7 @@
         <div class="form-row">
             <label for="node-input-property">
                 <i class="fa fa-arrow-right"></i>
-                <span>Output To</span>
+                <span>Target</span>
             </label>
             <input type="text" id="node-input-property" />
             <input type="hidden" id="node-input-propertyType" />

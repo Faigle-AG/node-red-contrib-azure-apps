@@ -1,4 +1,7 @@
 node_modules/
+playwright-report/
+test-results/
+test/visual/snapshots/
 package.json
 package-lock.json
 

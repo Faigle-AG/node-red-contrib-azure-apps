@@ -1,42 +1,32 @@
 [
     {
-        "id": "azwt0",
-        "type": "tab",
-        "label": "azure file-write \u00b7 02 Append",
-        "disabled": true,
-        "info": "**Append a log line in the share**\n\nEach click appends one timestamped line to `examples/output/application.log`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Append log line**.\n\n**Effects:** Creates the file if needed, then appends. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** one more line per click.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azwc0",
+        "id": "af6a67103f7da963",
         "type": "comment",
-        "z": "azwt0",
-        "name": "Append a log line in the share (see the tab's description)",
-        "info": "**Append a log line in the share**\n\nEach click appends one timestamped line to `examples/output/application.log`.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Append log line**.\n\n**Effects:** Creates the file if needed, then appends. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** one more line per click.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "file-write — 02 Append",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-write-02 from the share.\n\nExpand msg.file.data in Debug to see the content. Append adds another line each time; write replaces the file.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azw2000a",
+        "id": "367a99b22122e819",
         "type": "azure-auth-config",
-        "z": "azwt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azw2000",
+        "id": "f303b444795209d9",
         "type": "azure-file-config",
-        "z": "azwt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azw2000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "367a99b22122e819",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azw2001",
+        "id": "48a9547af07967c1",
         "type": "inject",
-        "name": "Append log line",
+        "name": "1. Append log line",
         "props": [
             {
                 "p": "payload"
@@ -49,40 +39,38 @@
         "topic": "",
         "payload": "$now() & \" - New Azure log entry\\n\"",
         "payloadType": "jsonata",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azw2002"
+                "a0f871149114b4e5"
             ]
-        ],
-        "z": "azwt0"
+        ]
     },
     {
-        "id": "azw2002",
+        "id": "a0f871149114b4e5",
         "type": "azure-file-write",
         "name": "Append application.log",
-        "config": "azw2000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "f303b444795209d9",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "append",
-        "target": "examples/output/application.log",
+        "target": "node-red-examples/file-write-02/output/application.log",
         "targetType": "str",
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 440,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azw2003"
+                "ea1852b4c030f194"
             ]
-        ],
-        "z": "azwt0"
+        ]
     },
     {
-        "id": "azw2003",
+        "id": "b201d397cbea2865",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -93,9 +81,31 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 680,
-        "y": 120,
-        "wires": [],
-        "z": "azwt0"
+        "x": 1080,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "ea1852b4c030f194",
+        "type": "azure-file-read",
+        "name": "Read back written content",
+        "config": "f303b444795209d9",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "source": "file.path",
+        "sourceType": "msg",
+        "target": "file",
+        "targetType": "msg",
+        "actionRead": true,
+        "actionExists": true,
+        "actionStat": false,
+        "wires": [
+            [
+                "b201d397cbea2865"
+            ]
+        ],
+        "x": 780,
+        "y": 140
     }
 ]

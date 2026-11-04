@@ -1,43 +1,34 @@
 [
     {
-        "id": "azf3t0",
-        "type": "tab",
-        "label": "azure foundry-llm \u00b7 03 Message configuration",
-        "disabled": true,
-        "info": "**Endpoint, model and instructions from the message**\n\nThe inject fills `msg.foundryEndpoint` and `msg.foundryModel` from the same variables, plus `msg.systemPrompt` and the question; the node reads all of them from the message.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set request configuration**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings. The Debug node shows the **complete message**. Use synthetic prompts, and do not share the editor or its Debug output when your prompts are sensitive.\n\n**Expected result:** the complete message, with the answer text in `msg.payload` and request details in `msg.foundry`.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azf3c0",
+        "id": "a60f8fb55f7fcf50",
         "type": "comment",
-        "z": "azf3t0",
-        "name": "Endpoint, model and instructions from the message (see the tab's description)",
-        "info": "**Endpoint, model and instructions from the message**\n\nThe inject fills `msg.foundryEndpoint` and `msg.foundryModel` from the same variables, plus `msg.systemPrompt` and the question; the node reads all of them from the message.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a Microsoft Foundry project with a model deployment that you may call (usage may incur charges).\n\n**Setup:** before you start Node-RED, set:\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT`: the project endpoint (e.g. `https://<resource>.services.ai.azure.com/api/projects/<project>`)\n- `NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL`: the name of your model deployment\n\nThe authentication node **EDIT ME: example Foundry identity** uses **Microsoft Entra ID**: the node uses whatever identity\nthe Node-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test\nidentity** with access to that project only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set request configuration**.\n\n**Effects:** Each click invokes the model once through the SDK; the SDK may retry (these examples allow up to 4 retries), and service usage may incur charges. The flow provisions no Azure resource. The node sends no `store` option, so whether the service keeps the request or the response follows the service's own settings. The Debug node shows the **complete message**. Use synthetic prompts, and do not share the editor or its Debug output when your prompts are sensitive.\n\n**Expected result:** the complete message, with the answer text in `msg.payload` and request details in `msg.foundry`.\n\n**Cleanup:** these flows do not delete service-retained data; manage retention and any cleanup through the service.\n\n**Not verified:** a real Foundry project, deployment or model output, SDK retries and charges (the tests fake the SDK client and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "foundry-llm — 03 Message configuration",
+        "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nEndpoint, Model and Instructions are read from message properties. Edit the Inject values before running.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azf3000",
+        "id": "f31bbbe3c41293cf",
         "type": "azure-auth-config",
-        "z": "azf3t0",
-        "name": "EDIT ME: example Foundry identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azf3001",
+        "id": "fcd7e3c7b4e48489",
         "type": "inject",
-        "name": "Set request configuration",
+        "name": "1. Set request configuration",
         "props": [
             {
                 "p": "foundryEndpoint",
-                "v": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_ENDPOINT",
-                "vt": "env"
+                "v": "https://YOUR-RESOURCE.openai.azure.com",
+                "vt": "str"
             },
             {
                 "p": "foundryModel",
-                "v": "NODE_RED_EXAMPLE_AZURE_FOUNDRY_MODEL",
-                "vt": "env"
+                "v": "YOUR-DEPLOYMENT",
+                "vt": "str"
             },
             {
                 "p": "systemPrompt",
@@ -55,20 +46,19 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azf3002"
+                "4a56d8a0ad783301"
             ]
-        ],
-        "z": "azf3t0"
+        ]
     },
     {
-        "id": "azf3002",
+        "id": "4a56d8a0ad783301",
         "type": "azure-foundry-llm",
         "name": "Config from msg",
-        "config": "azf3000",
+        "config": "f31bbbe3c41293cf",
         "endpoint": "foundryEndpoint",
         "endpointType": "msg",
         "model": "foundryModel",
@@ -86,17 +76,16 @@
         "timeoutMs": 120000,
         "includeRawResponse": false,
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azf3003"
+                "87860be352585afc"
             ]
-        ],
-        "z": "azf3t0"
+        ]
     },
     {
-        "id": "azf3003",
+        "id": "87860be352585afc",
         "type": "debug",
         "name": "msg",
         "active": true,
@@ -107,9 +96,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 640,
-        "y": 120,
-        "wires": [],
-        "z": "azf3t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

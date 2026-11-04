@@ -1,42 +1,32 @@
 [
     {
-        "id": "azdtt0",
-        "type": "tab",
-        "label": "azure directory-transfer \u00b7 02 Static move",
-        "disabled": true,
-        "info": "**Create a folder with a file, then move the folder**\n\nOne click creates `examples/source`, writes `example.txt` into it and moves the folder to `examples/moved-source`. (The original pointed this directory transfer at a file path, which it cannot move; the candidate moves the folder, as the node name says.)\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Create source directory**.\n\n**Effects:** Creates the folder and file, then moves the folder. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the move.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azdtc0",
+        "id": "e61a46bd37a9415e",
         "type": "comment",
-        "z": "azdtt0",
-        "name": "Create a folder with a file, then move the folder (see the tab's description)",
-        "info": "**Create a folder with a file, then move the folder**\n\nOne click creates `examples/source`, writes `example.txt` into it and moves the folder to `examples/moved-source`. (The original pointed this directory transfer at a file path, which it cannot move; the candidate moves the folder, as the node name says.)\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Create source directory**.\n\n**Effects:** Creates the folder and file, then moves the folder. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` describing the move.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "directory-transfer — 02 Static move",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-transfer-02 from the share.\n\nCopies/moves a directory tree. Use an unused destination or remove the previous example folder before repeating a move.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azdt2000a",
+        "id": "dd0e0de5e37275df",
         "type": "azure-auth-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azdt2000",
+        "id": "1f8ca9717ecbdba4",
         "type": "azure-file-config",
-        "z": "azdtt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azdt2000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "dd0e0de5e37275df",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azdt2001",
+        "id": "7bdd97f18ceba322",
         "type": "inject",
-        "name": "Create source directory",
+        "name": "1. Create source directory",
         "props": [],
         "repeat": "",
         "crontab": "",
@@ -44,85 +34,81 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 200,
+        "y": 140,
         "wires": [
             [
-                "azdt2002"
+                "1a1d38b96d63dcfa"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt2002",
+        "id": "1a1d38b96d63dcfa",
         "type": "azure-directory-action",
         "name": "Create move-source",
-        "config": "azdt2000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "1f8ca9717ecbdba4",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "create",
-        "source": "examples/source",
+        "source": "node-red-examples/directory-transfer-02/source",
         "sourceType": "str",
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 420,
-        "y": 200,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azdt2003"
+                "5afabd22f76cdbf2"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt2003",
+        "id": "5afabd22f76cdbf2",
         "type": "azure-file-write",
         "name": "create example.txt",
-        "config": "azdt2000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "1f8ca9717ecbdba4",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "write",
-        "target": "examples/source/example.txt",
+        "target": "node-red-examples/directory-transfer-02/source/example.txt",
         "targetType": "str",
         "data": "Directory move example",
         "dataType": "str",
         "createDir": true,
-        "x": 640,
-        "y": 200,
+        "x": 780,
+        "y": 140,
         "wires": [
             [
-                "azdt2004"
+                "985d873b7bcd598c"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt2004",
+        "id": "985d873b7bcd598c",
         "type": "azure-directory-transfer",
         "name": "Move directory",
-        "config": "azdt2000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "1f8ca9717ecbdba4",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": false,
         "action": "move",
-        "source": "examples/source",
+        "source": "node-red-examples/directory-transfer-02/source",
         "sourceType": "str",
-        "destination": "examples/moved-source",
+        "destination": "node-red-examples/directory-transfer-02/moved-source",
         "destinationType": "str",
         "recursive": true,
-        "x": 850,
-        "y": 200,
+        "x": 1080,
+        "y": 140,
         "wires": [
             [
-                "azdt2005"
+                "6ac4fcaf3ac38916"
             ]
-        ],
-        "z": "azdtt0"
+        ]
     },
     {
-        "id": "azdt2005",
+        "id": "6ac4fcaf3ac38916",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -133,9 +119,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1040,
-        "y": 200,
-        "wires": [],
-        "z": "azdtt0"
+        "x": 1380,
+        "y": 140,
+        "wires": []
     }
 ]

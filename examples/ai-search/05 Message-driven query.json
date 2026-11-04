@@ -1,43 +1,34 @@
 [
     {
-        "id": "ais05t0",
-        "type": "tab",
-        "label": "azure ai-search \u00b7 05 Message-driven query",
-        "disabled": true,
-        "info": "**Query configured by the message**\n\nThe inject sets the endpoint and index (from the same variables), the search text and options in the message.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set query configuration**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor."
-    },
-    {
-        "id": "ais05c0",
+        "id": "4d30a8d227d7736c",
         "type": "comment",
-        "z": "ais05t0",
-        "name": "Query configured by the message (see the tab's description)",
-        "info": "**Query configured by the message**\n\nThe inject sets the endpoint and index (from the same variables), the search text and options in the message.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and an Azure AI Search service where you may create a **disposable** index.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT` (e.g. `https://<service>.search.windows.net`)\nand `NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX` (an index name used only for these examples). Open **EDIT ME: example Search key** and\nenter an admin or query key as appropriate. This example contains no key. All Search examples use the same index, so they agree.\nIf the endpoint or index is unset, the node reports it missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration node is on the same tab. Enable the tab, deploy, then click **Set query configuration**.\n\n**Effects:** Read-only. Configure everything first: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the Debug sidebar shows the result object named in the node.\n\n**Cleanup:** delete the example index when you are done.\n\n**Not verified:** a real Search service (the tests fake the HTTP calls), and behaviour in the editor.",
-        "x": 220,
+        "name": "ai-search — 05 Message-driven query",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "ais0500",
+        "id": "2518e7612a2f358f",
         "type": "azure-auth-config",
-        "z": "ais05t0",
-        "name": "EDIT ME: example Search key",
+        "name": "Configure Azure authentication",
         "authType": "apiKey",
         "accountName": ""
     },
     {
-        "id": "ais0501",
+        "id": "ed4a39633d7af256",
         "type": "inject",
-        "name": "Set query configuration",
+        "name": "1. Set query configuration",
         "props": [
             {
                 "p": "searchEndpoint",
-                "v": "NODE_RED_EXAMPLE_AZURE_SEARCH_ENDPOINT",
-                "vt": "env"
+                "v": "https://YOUR-SERVICE.search.windows.net",
+                "vt": "str"
             },
             {
                 "p": "searchIndex",
-                "v": "NODE_RED_EXAMPLE_AZURE_SEARCH_INDEX",
-                "vt": "env"
+                "v": "node-red-example-customers",
+                "vt": "str"
             },
             {
                 "p": "searchText",
@@ -55,17 +46,16 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 160,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "ais0502"
+                "857777f0cfb2932e"
             ]
-        ],
-        "z": "ais05t0"
+        ]
     },
     {
-        "id": "ais0502",
+        "id": "857777f0cfb2932e",
         "type": "azure-ai-search-query",
         "name": "AI Search - Query from message",
         "endpoint": "searchEndpoint",
@@ -90,15 +80,14 @@
         "outputMode": "response",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "ais0503"
+                "1b1e964a8fa6fec4"
             ]
         ],
-        "z": "ais05t0",
-        "config": "ais0500",
+        "config": "2518e7612a2f358f",
         "querySyntaxType": "str",
         "searchModeType": "str",
         "searchFieldsType": "str",
@@ -113,7 +102,7 @@
         "enableLoggingType": "bool"
     },
     {
-        "id": "ais0503",
+        "id": "1b1e964a8fa6fec4",
         "type": "debug",
         "name": "Dynamic query response",
         "active": true,
@@ -124,9 +113,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 120,
-        "wires": [],
-        "z": "ais05t0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

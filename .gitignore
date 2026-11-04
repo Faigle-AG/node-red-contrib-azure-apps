@@ -24,6 +24,10 @@ coverage
 # Dependency directories
 node_modules/
 
+# Disposable Playwright reports (reviewed visual baselines remain trackable).
+/playwright-report/
+/test-results/
+
 # Python virtual environments
 .venv*/
 venv*/

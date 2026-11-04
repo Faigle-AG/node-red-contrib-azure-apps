@@ -149,7 +149,7 @@ Defaults below are **editor defaults**, written as `type: value`, not instructio
 | `foundry-llm`           | `endpoint`, `model`, `instructions`                                                  | V                                                               | `str: ""`                  |
 | `foundry-llm`           | `input`                                                                              | VJ                                                              | `msg: "payload"`           |
 | `foundry-llm`           | `output`                                                                             | O                                                               | `msg: "payload"`           |
-| `email-config`          | `userId`                                                                             | `str`, `env`                                                    | `str: ""`                  |
+| `email-config`          | `userId`                                                                             | V                                                               | `str: ""`                  |
 | `email-read`            | `output`                                                                             | O                                                               | `msg: "emails"`            |
 | `email-transfer`        | `messageId`                                                                          | V                                                               | `msg: "email.messageId"`   |
 | `email-write`           | `to`                                                                                 | VJ                                                              | `msg: "email.to"`          |
@@ -187,7 +187,13 @@ Unsupported active **value** tags report `INVALID_CONFIGURATION` with a message 
 
 Inactive fields stay unchecked: statics bypassed by dynamic mode; index definitions outside `createOrUpdate`; file-transfer destinations when the untrimmed action lowercases to exactly `delete`; falsy directory-list sources (share root); falsy watcher sources and ignore patterns; falsy Foundry instructions and email attachment expressions. A whitespace-only expression is truthy, not newly treated as empty. Share selection and configured outputs stay active; directory create/delete still require a source. An unsupported active attachment tag fails before the attachment read, but an evaluation error from an advertised attachment type is still swallowed as before.
 
-The mailbox is selected by `userId` on **Azure Email Config**, with only `str` or `env`, for all three email nodes. Dynamic `msg.email` options do not override it, and `msg.mailbox` is not a mailbox selector. Folder dropdown discovery still requires a deployed Email Config with a literal `str` User ID; an `env` mailbox is resolved at runtime, not by that discovery route.
+The mailbox is selected by typed `userId` on **Azure Email Config** for all three email nodes. It supports `msg`, `flow`, `global`, `str`, `jsonata` and `env`, evaluated per request. To use `msg.mailbox`, select `msg` and enter `mailbox` in the config; it is not an implicit override. Dynamic `msg.email` options do not replace this selection. Folder dropdown discovery still requires a deployed Email Config with a literal `str` User ID; other types resolve at runtime, not in that discovery route.
+
+## Importable examples
+
+See [examples](examples/README.md) for the 48 flows, service prerequisites, side effects, and cleanup. Examples use manual triggers and synthetic data. Tests mock Graph, Azure Files, Document Intelligence, Search and Foundry boundaries; they do not establish real Azure permissions or service behavior.
+
+Editor labels now consistently use **Connection**, **Source** and **Target** where applicable. Older descriptive references to Input or Output To below refer to the same saved fields; no flow migration is required. Filesystem Destination fields are paths, not message properties.
 
 ## Included Nodes
 
@@ -203,8 +209,9 @@ These rules describe the input nodes, not the editor's folder-discovery admin re
 
 Analyzes documents using Azure Document Intelligence REST API version `2024-11-30`.
 
-- **Endpoint URL:** Enter only the Azure resource endpoint, for example `https://<resource-name>.cognitiveservices.azure.com/`. Do not append `/formrecognizer` or `/documentintelligence`; the node builds the v4 route `/documentintelligence/documentModels/{modelId}:analyze`.
-- **Model / Prompt:** The model ID to use, such as `prebuilt-layout`, `prebuilt-read`, `prebuilt-invoice`, `prebuilt-receipt`, `prebuilt-idDocument`, or a custom model ID.
+- **Connection:** Use Entra authentication with the required resource permissions, or an API-key configuration containing the Document Intelligence resource key. The same authentication is used for submission and polling.
+- **Endpoint:** Enter only the Azure resource endpoint, for example `https://<resource-name>.cognitiveservices.azure.com/`. Do not append `/formrecognizer` or `/documentintelligence`; the node builds the v4 route `/documentintelligence/documentModels/{modelId}:analyze`.
+- **Model:** The model ID to use, such as `prebuilt-layout`, `prebuilt-read`, `prebuilt-invoice`, `prebuilt-receipt`, `prebuilt-idDocument`, or a custom model ID.
 - **General document extraction:** `prebuilt-document` is not available in v4. Use `prebuilt-layout`. Add the `keyValuePairs` feature when general key/value extraction is required.
 - **Document Data:** An HTTP/HTTPS URL string, Base64 string, or binary Buffer.
 - **Input Format:** Specify how to interpret the incoming data (`auto`, `buffer`, `base64`, or `url`).
@@ -215,7 +222,7 @@ Analyzes documents using Azure Document Intelligence REST API version `2024-11-3
 Example for general document extraction:
 
 ```text
-Model / Prompt: prebuilt-layout
+Model: prebuilt-layout
 Features: keyValuePairs
 ```
 
@@ -225,7 +232,7 @@ Leave **Features** empty when only text, tables, structure, and layout informati
 
 Reads emails from a selected Microsoft 365 mail folder. The node editor provides a folder dropdown that can load the complete mailbox folder hierarchy, including nested and hidden folders.
 
-- **User ID / Email:** The UserPrincipalName or Azure Object ID of the target mailbox, configured on **Azure Email Config** as `str` or `env`.
+- **User ID / Email:** The UserPrincipalName or Azure Object ID of the target mailbox, configured as a typed value on **Azure Email Config**.
 - **Mail Folder:** Select the folder to read from the dropdown. The refresh button loads all root and nested folders and displays their hierarchy as paths such as `Projects › Customer A`.
 - **Email Count:** Maximum number of emails to retrieve. The accepted range is `1` to `1000`; Microsoft Graph pagination is followed until the requested count is reached or no additional messages are available.
 - **Include Attachments:** Expands the Graph API request to include attachments.
@@ -815,6 +822,10 @@ The nodes are not a transaction service. Tree copies/deletes and chunked writes 
 Path validation is not authorization. Use least-privilege Azure permissions and restrict who can inject share/path values. Do not place SAS tokens, account keys, connection strings, complete SDK request objects or file content in status messages or shared logs. Existing SDK error objects may contain diagnostic details; redact before forwarding them outside the trusted flow. Do not infer credential redaction or remote operation rollback from a Catch event.
 
 ---
+
+## Visual testing
+
+[Playwright visual tests](test/visual/README.md) cover every example and the worker/configuration editor settings. Use `npm run test:visual:install`, then `npm run test:visual:update` to create and review baselines; `npm run test:visual` compares them and `npm run test:visual:ui` opens the interactive runner. These tests use an isolated editor and never deploy the flows. Tests are available in the source checkout, not the published npm package.
 
 ## Troubleshooting
 

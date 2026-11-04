@@ -106,7 +106,7 @@ const EDITORS = {
             output: field(TARGET, 'msg', 'analysis'),
         },
     ],
-    'email-config.html': ['azure-email-config', { userId: field(['str', 'env'], 'str', '') }],
+    'email-config.html': ['azure-email-config', { userId: field(VALUE, 'str', '') }],
     'email-read.html': ['azure-email-read', { output: field(TARGET, 'msg', 'emails') }],
     'email-transfer.html': [
         'azure-email-transfer',

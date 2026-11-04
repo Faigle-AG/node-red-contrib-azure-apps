@@ -146,9 +146,12 @@ module.exports = function (RED) {
 
                 node.status.processing('authenticating...');
 
-                const accessToken = await node.configNode.getToken(
-                    'https://cognitiveservices.azure.com/.default',
-                );
+                const authHeaders =
+                    node.configNode.authType === 'apiKey'
+                        ? { 'Ocp-Apim-Subscription-Key': node.configNode.getApiKey() }
+                        : {
+                              Authorization: `Bearer ${await node.configNode.getToken('https://cognitiveservices.azure.com/.default')}`,
+                          };
                 if (closing) return finishClosed();
 
                 node.status.processing('submitting document...');
@@ -238,7 +241,7 @@ module.exports = function (RED) {
                 const initialResponse = await fetch(targetUrl.toString(), {
                     method: 'POST',
                     headers: {
-                        Authorization: `Bearer ${accessToken}`,
+                        ...authHeaders,
                         'Content-Type': contentType,
                     },
                     body: body,
@@ -268,9 +271,7 @@ module.exports = function (RED) {
 
                     const pollResponse = await fetch(operationLocation, {
                         method: 'GET',
-                        headers: {
-                            Authorization: `Bearer ${accessToken}`,
-                        },
+                        headers: authHeaders,
                         signal: controller.signal,
                     });
 

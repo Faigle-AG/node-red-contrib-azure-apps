@@ -1,47 +1,37 @@
 [
     {
-        "id": "azewt0",
-        "type": "tab",
-        "label": "azure email-write \u00b7 02 Message fields",
-        "disabled": true,
-        "info": "**Take recipient, subject and body from the message**\n\nThe inject sets the recipient (from `NODE_RED_EXAMPLE_AZURE_RECIPIENT`), subject and body; the node sends them.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_RECIPIENT`: the address that receives the example emails;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set email fields**.\n\n**Effects:** **Sends a real email** each click. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the recipient receives it.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azewc0",
+        "id": "7f8bb329266430c0",
         "type": "comment",
-        "z": "azewt0",
-        "name": "Take recipient, subject and body from the message (see the tab's description)",
-        "info": "**Take recipient, subject and body from the message**\n\nThe inject sets the recipient (from `NODE_RED_EXAMPLE_AZURE_RECIPIENT`), subject and body; the node sends them.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_RECIPIENT`: the address that receives the example emails;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set email fields**.\n\n**Effects:** **Sends a real email** each click. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** the recipient receives it.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-write — 02 Message fields",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click sends an email; it cannot be undone. Debug shows send metadata. Remove the test email from Inbox/Sent Items afterwards.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azew2000a",
+        "id": "4ad3e5448416a414",
         "type": "azure-auth-config",
-        "z": "azewt0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azew2000",
+        "id": "e4a0450700a8f912",
         "type": "azure-email-config",
-        "z": "azewt0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azew2000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "4ad3e5448416a414",
+        "userId": "test-mailbox@example.com",
+        "userIdType": "str"
     },
     {
-        "id": "azew2001",
+        "id": "b76231166c0cdd9f",
         "type": "inject",
-        "name": "Set email fields",
+        "name": "1. Set email fields",
         "props": [
             {
                 "p": "recipient",
-                "v": "NODE_RED_EXAMPLE_AZURE_RECIPIENT",
-                "vt": "env"
+                "v": "test-recipient@example.com",
+                "vt": "str"
             },
             {
                 "p": "subject",
@@ -59,20 +49,19 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azew2002"
+                "df54af73dac48d05"
             ]
-        ],
-        "z": "azewt0"
+        ]
     },
     {
-        "id": "azew2002",
+        "id": "df54af73dac48d05",
         "type": "azure-email-write",
         "name": "Send from message fields",
-        "config": "azew2000",
+        "config": "e4a0450700a8f912",
         "dynamic": false,
         "to": "recipient",
         "toType": "msg",
@@ -82,17 +71,16 @@
         "bodyType": "msg",
         "attachments": "",
         "attachmentsType": "msg",
-        "x": 430,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azew2003"
+                "30de8a804706f74f"
             ]
-        ],
-        "z": "azewt0"
+        ]
     },
     {
-        "id": "azew2003",
+        "id": "30de8a804706f74f",
         "type": "debug",
         "name": "msg.email",
         "active": true,
@@ -103,9 +91,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 660,
-        "y": 120,
-        "wires": [],
-        "z": "azewt0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

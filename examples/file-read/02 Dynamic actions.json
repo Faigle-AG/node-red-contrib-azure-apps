@@ -1,96 +1,54 @@
 [
     {
-        "id": "azrt0",
-        "type": "tab",
-        "label": "azure file-read \u00b7 02 Dynamic actions",
-        "disabled": true,
-        "info": "**Choose the read action per message**\n\nWith **Load from msg.file**, each message names its action and share-relative path.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`), and make sure `examples/input/does-not-exist.txt` does not exist (the third button reads it to show `exists: false`).\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click any button.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` with `data`/`exists`, then stats, then `exists: false` for the missing path.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "azrc0",
+        "id": "96faa939953cf3b1",
         "type": "comment",
-        "z": "azrt0",
-        "name": "Choose the read action per message (see the tab's description)",
-        "info": "**Choose the read action per message**\n\nWith **Load from msg.file**, each message names its action and share-relative path.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Prepare the input:** before the first click, upload a small JSON file to `examples/input/settings.json` in your share (for example the text `{\"example\":true}`), and make sure `examples/input/does-not-exist.txt` does not exist (the third button reads it to show `exists: false`).\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click any button.\n\n**Effects:** Read-only. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` with `data`/`exists`, then stats, then `exists: false` for the missing path.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "file-read — 02 Dynamic actions",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-read-02 from the share.\n\nThe setup writes a text sample; read returns a Buffer in the configured Target. Check missing file returns exists: false.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azr2000a",
+        "id": "4f5bf0af6787c9f5",
+        "type": "inject",
+        "name": "1. Create sample",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "796cdc8341bbadc0"
+            ]
+        ],
+        "x": 180,
+        "y": 140
+    },
+    {
+        "id": "b4b66c9147ee5b19",
         "type": "azure-auth-config",
-        "z": "azrt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azr2000",
+        "id": "179f0512fbd7b9c5",
         "type": "azure-file-config",
-        "z": "azrt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azr2000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "b4b66c9147ee5b19",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azr2001",
+        "id": "58e95fa23d29dca3",
         "type": "inject",
-        "name": "Read + exists",
+        "name": "2. Read + exists",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":[\"read\",\"exists\"],\"path\":\"examples/input/settings.json\"}",
-                "vt": "json"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 5,
-        "topic": "",
-        "x": 170,
-        "y": 80,
-        "wires": [
-            [
-                "azr2004"
-            ]
-        ],
-        "z": "azrt0"
-    },
-    {
-        "id": "azr2002",
-        "type": "inject",
-        "name": "Get stat",
-        "props": [
-            {
-                "p": "file",
-                "v": "{\"action\":\"stat\",\"path\":\"examples/input/settings.json\"}",
-                "vt": "json"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 5,
-        "topic": "",
-        "x": 160,
-        "y": 140,
-        "wires": [
-            [
-                "azr2004"
-            ]
-        ],
-        "z": "azrt0"
-    },
-    {
-        "id": "azr2003",
-        "type": "inject",
-        "name": "Check missing file",
-        "props": [
-            {
-                "p": "file",
-                "v": "{\"action\":\"exists\",\"path\":\"examples/input/does-not-exist.txt\"}",
+                "v": "{\"action\":[\"read\",\"exists\"],\"path\":\"node-red-examples/file-read-02/input/settings.json\"}",
                 "vt": "json"
             }
         ],
@@ -100,21 +58,68 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 200,
+        "y": 260,
         "wires": [
             [
-                "azr2004"
+                "fe6baddb623a8d6d"
             ]
-        ],
-        "z": "azrt0"
+        ]
     },
     {
-        "id": "azr2004",
+        "id": "abaf890b3f61ec51",
+        "type": "inject",
+        "name": "3. Get stat",
+        "props": [
+            {
+                "p": "file",
+                "v": "{\"action\":\"stat\",\"path\":\"node-red-examples/file-read-02/input/settings.json\"}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 5,
+        "topic": "",
+        "x": 180,
+        "y": 380,
+        "wires": [
+            [
+                "fe6baddb623a8d6d"
+            ]
+        ]
+    },
+    {
+        "id": "ac324873934190b6",
+        "type": "inject",
+        "name": "4. Check missing file",
+        "props": [
+            {
+                "p": "file",
+                "v": "{\"action\":\"exists\",\"path\":\"node-red-examples/file-read-02/input/does-not-exist.txt\"}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 5,
+        "topic": "",
+        "x": 180,
+        "y": 500,
+        "wires": [
+            [
+                "fe6baddb623a8d6d"
+            ]
+        ]
+    },
+    {
+        "id": "fe6baddb623a8d6d",
         "type": "azure-file-read",
         "name": "Dynamic file operation",
-        "config": "azr2000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "179f0512fbd7b9c5",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "target": "file",
         "targetType": "msg",
         "dynamic": true,
@@ -123,17 +128,16 @@
         "actionStat": false,
         "source": "",
         "sourceType": "str",
-        "x": 440,
-        "y": 140,
+        "x": 480,
+        "y": 260,
         "wires": [
             [
-                "azr2005"
+                "d0b419a2fdce3612"
             ]
-        ],
-        "z": "azrt0"
+        ]
     },
     {
-        "id": "azr2005",
+        "id": "d0b419a2fdce3612",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -144,9 +148,44 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 670,
-        "y": 140,
+        "x": 780,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "796cdc8341bbadc0",
+        "type": "azure-file-write",
+        "name": "Create sample file",
+        "config": "179f0512fbd7b9c5",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "write",
+        "target": "node-red-examples/file-read-02/input/settings.json",
+        "targetType": "str",
+        "data": "Hello from Node-RED!\n",
+        "dataType": "str",
+        "createDir": true,
+        "wires": [
+            [
+                "f49c418953578e77"
+            ]
+        ],
+        "x": 480,
+        "y": 140
+    },
+    {
+        "id": "f49c418953578e77",
+        "type": "debug",
+        "name": "msg.file",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "file",
+        "targetType": "msg",
         "wires": [],
-        "z": "azrt0"
+        "x": 780,
+        "y": 140
     }
 ]

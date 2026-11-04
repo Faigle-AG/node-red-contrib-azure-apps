@@ -1,46 +1,54 @@
 [
     {
-        "id": "aztt0",
-        "type": "tab",
-        "label": "azure file-transfer \u00b7 03 Dynamic actions",
-        "disabled": true,
-        "info": "**Copy, move and delete per message**\n\nRun **file-transfer 01** first (it creates `examples/copy-source.txt`). Then copy it, move the copy, and delete the moved copy.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic copy**, **Dynamic move**, **Dynamic delete** in order.\n\n**Effects:** Creates, moves and deletes files; the delete is not undone. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` after each step.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor."
-    },
-    {
-        "id": "aztc0",
+        "id": "7ce0f217854eaef7",
         "type": "comment",
-        "z": "aztt0",
-        "name": "Copy, move and delete per message (see the tab's description)",
-        "info": "**Copy, move and delete per message**\n\nRun **file-transfer 01** first (it creates `examples/copy-source.txt`). Then copy it, move the copy, and delete the moved copy.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package and a **disposable** Azure file share you may change.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_FILES_URL` to your storage account file endpoint\n(for example `https://<account>.file.core.windows.net`) and `NODE_RED_EXAMPLE_AZURE_SHARE` to the share name. Then open the\nconfiguration node **EDIT ME: example storage authentication** and enter a SAS token for that share. This example contains no token.\nPaths are relative to that share. If the share variable is unset, the node reports `SHARE_NAME_MISSING` and touches nothing.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Dynamic copy**, **Dynamic move**, **Dynamic delete** in order.\n\n**Effects:** Creates, moves and deletes files; the delete is not undone. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so\nearlier steps of a click may already have changed the share. Nothing is rolled back.\n\n**Expected result:** `msg.file` after each step.\n\n**Cleanup:** delete what the example created in your share when you are done.\n\n**Not verified:** a real storage account (the tests use an in-memory share), and behaviour in the editor.",
-        "x": 220,
+        "name": "file-transfer — 03 Dynamic actions",
+        "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-transfer-03 from the share.\n\nCopy preserves the source; move removes it. For dynamic operations, createDir belongs in msg.file.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azt3000a",
+        "id": "c9c3be2513366c88",
+        "type": "inject",
+        "name": "1. Create sample",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "wires": [
+            [
+                "6524bd7549d8a840"
+            ]
+        ],
+        "x": 180,
+        "y": 140
+    },
+    {
+        "id": "1d9ac1d530eeac37",
         "type": "azure-auth-config",
-        "z": "aztt0",
-        "name": "EDIT ME: example storage authentication",
+        "name": "Configure storage SAS",
         "authType": "sas",
         "accountName": ""
     },
     {
-        "id": "azt3000",
+        "id": "d41dccc0495f4049",
         "type": "azure-file-config",
-        "z": "aztt0",
-        "name": "EDIT ME: example file share",
-        "auth": "azt3000a",
-        "serviceUrl": "NODE_RED_EXAMPLE_AZURE_FILES_URL",
-        "serviceUrlType": "env"
+        "name": "Configure Azure Files endpoint",
+        "auth": "1d9ac1d530eeac37",
+        "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
+        "serviceUrlType": "str"
     },
     {
-        "id": "azt3001",
+        "id": "926935f0a9b39706",
         "type": "inject",
-        "name": "Dynamic copy",
+        "name": "2. Dynamic copy",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"copy\",\"source\":\"examples/copy-source.txt\",\"destination\":\"examples/dynamic-copy.txt\",\"createDir\":true}",
+                "v": "{\"action\":\"copy\",\"source\":\"node-red-examples/file-transfer-03/copy-source.txt\",\"destination\":\"node-red-examples/file-transfer-03/dynamic-copy.txt\",\"createDir\":true}",
                 "vt": "json"
             }
         ],
@@ -49,23 +57,22 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 250,
-        "y": 440,
+        "x": 180,
+        "y": 260,
         "wires": [
             [
-                "azt3004"
+                "a77127238ec6b8a1"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt3002",
+        "id": "70f0b90d40bce8dc",
         "type": "inject",
-        "name": "Dynamic move",
+        "name": "3. Dynamic move",
         "props": [
             {
                 "p": "file",
-                "v": "{\"action\":\"move\",\"source\":\"examples/dynamic-copy.txt\",\"destination\":\"examples/dynamic-moved.txt\",\"createDir\":true}",
+                "v": "{\"action\":\"move\",\"source\":\"node-red-examples/file-transfer-03/dynamic-copy.txt\",\"destination\":\"node-red-examples/file-transfer-03/dynamic-moved.txt\",\"createDir\":true}",
                 "vt": "json"
             }
         ],
@@ -74,47 +81,45 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 250,
+        "x": 180,
+        "y": 380,
+        "wires": [
+            [
+                "a77127238ec6b8a1"
+            ]
+        ]
+    },
+    {
+        "id": "aed2140f58718aa8",
+        "type": "inject",
+        "name": "4. Dynamic delete",
+        "props": [
+            {
+                "p": "file",
+                "v": "{\"action\":\"delete\",\"source\":\"node-red-examples/file-transfer-03/dynamic-moved.txt\"}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 5,
+        "topic": "",
+        "x": 180,
         "y": 500,
         "wires": [
             [
-                "azt3004"
+                "a77127238ec6b8a1"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt3003",
-        "type": "inject",
-        "name": "Dynamic delete",
-        "props": [
-            {
-                "p": "file",
-                "v": "{\"action\":\"delete\",\"source\":\"examples/dynamic-moved.txt\"}",
-                "vt": "json"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 5,
-        "topic": "",
-        "x": 250,
-        "y": 560,
-        "wires": [
-            [
-                "azt3004"
-            ]
-        ],
-        "z": "aztt0"
-    },
-    {
-        "id": "azt3004",
+        "id": "a77127238ec6b8a1",
         "type": "azure-file-transfer",
         "name": "Dynamic file transfer",
-        "config": "azt3000",
-        "shareName": "NODE_RED_EXAMPLE_AZURE_SHARE",
-        "shareNameType": "env",
+        "config": "d41dccc0495f4049",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
         "dynamic": true,
         "action": "move",
         "source": "",
@@ -122,17 +127,16 @@
         "destination": "",
         "destinationType": "str",
         "createDir": true,
-        "x": 520,
-        "y": 500,
+        "x": 480,
+        "y": 260,
         "wires": [
             [
-                "azt3005"
+                "ac86a878cc9326c4"
             ]
-        ],
-        "z": "aztt0"
+        ]
     },
     {
-        "id": "azt3005",
+        "id": "ac86a878cc9326c4",
         "type": "debug",
         "name": "msg.file",
         "active": true,
@@ -143,9 +147,44 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 750,
-        "y": 500,
+        "x": 780,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "6524bd7549d8a840",
+        "type": "azure-file-write",
+        "name": "Create sample file",
+        "config": "d41dccc0495f4049",
+        "shareName": "node-red-examples",
+        "shareNameType": "str",
+        "dynamic": false,
+        "action": "write",
+        "target": "node-red-examples/file-transfer-03/copy-source.txt",
+        "targetType": "str",
+        "data": "Hello from Node-RED!\n",
+        "dataType": "str",
+        "createDir": true,
+        "wires": [
+            [
+                "6ae921d0df6fc3e9"
+            ]
+        ],
+        "x": 480,
+        "y": 140
+    },
+    {
+        "id": "6ae921d0df6fc3e9",
+        "type": "debug",
+        "name": "msg.file",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "file",
+        "targetType": "msg",
         "wires": [],
-        "z": "aztt0"
+        "x": 780,
+        "y": 140
     }
 ]

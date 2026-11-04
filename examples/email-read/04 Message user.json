@@ -1,62 +1,57 @@
 [
     {
-        "id": "azert0",
-        "type": "tab",
-        "label": "azure email-read \u00b7 04 Message user",
-        "disabled": true,
-        "info": "**Read the Inbox of the configured mailbox**\n\nThis file was the \"message user\" example. The mailbox is chosen on the **email configuration** (`NODE_RED_EXAMPLE_AZURE_MAILBOX`), not by `msg.mailbox`: the node never read a per-message mailbox. It reads up to 10 Inbox messages.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Read the configured mailbox**.\n\n**Effects:** Read-only: lists messages from the mailbox. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.emails` with the messages.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azerc0",
+        "id": "dd85dcecae280224",
         "type": "comment",
-        "z": "azert0",
-        "name": "Read the Inbox of the configured mailbox (see the tab's description)",
-        "info": "**Read the Inbox of the configured mailbox**\n\nThis file was the \"message user\" example. The mailbox is chosen on the **email configuration** (`NODE_RED_EXAMPLE_AZURE_MAILBOX`), not by `msg.mailbox`: the node never read a per-message mailbox. It reads up to 10 Inbox messages.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address).\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Read the configured mailbox**.\n\n**Effects:** Read-only: lists messages from the mailbox. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.emails` with the messages.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-read — 04 Message user",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nDebug shows an object with count and list. The API does not guarantee newest-first ordering. Empty mailboxes return an empty list. This example resolves Connection > Mailbox from msg.mailbox for each input.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azer4000a",
+        "id": "f9ca3d94036de132",
         "type": "azure-auth-config",
-        "z": "azert0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azer4000",
+        "id": "9dc3c2a48a50d961",
         "type": "azure-email-config",
-        "z": "azert0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azer4000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "f9ca3d94036de132",
+        "userId": "mailbox",
+        "userIdType": "msg"
     },
     {
-        "id": "azer4001",
+        "id": "da0f2cd8daceae0a",
         "type": "inject",
-        "name": "Read the configured mailbox",
-        "props": [],
+        "name": "1. Read the configured mailbox",
+        "props": [
+            {
+                "p": "mailbox",
+                "v": "test-mailbox@example.com",
+                "vt": "str"
+            }
+        ],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 170,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azer4002"
+                "0189b8ab62b1f760"
             ]
-        ],
-        "z": "azert0"
+        ]
     },
     {
-        "id": "azer4002",
+        "id": "0189b8ab62b1f760",
         "type": "azure-email-read",
-        "name": "Read the configured mailbox",
-        "config": "azer4000",
+        "name": "Mailbox from msg.mailbox",
+        "config": "9dc3c2a48a50d961",
         "dynamic": false,
         "folderId": "inbox",
         "folderName": "Inbox",
@@ -64,17 +59,16 @@
         "downloadAttachments": true,
         "output": "emails",
         "outputType": "msg",
-        "x": 420,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azer4003"
+                "95d2bd2f00ff8dc4"
             ]
-        ],
-        "z": "azert0"
+        ]
     },
     {
-        "id": "azer4003",
+        "id": "95d2bd2f00ff8dc4",
         "type": "debug",
         "name": "msg.emails",
         "active": true,
@@ -85,9 +79,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 640,
-        "y": 120,
-        "wires": [],
-        "z": "azert0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]

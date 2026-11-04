@@ -1,47 +1,42 @@
 [
     {
-        "id": "azett0",
-        "type": "tab",
-        "label": "azure email-transfer \u00b7 04 Message user",
-        "disabled": true,
-        "info": "**Move a message in the configured mailbox**\n\nThis file was the \"message user\" example. The mailbox is chosen on the **email configuration**, not by `msg.mailbox`. The inject sets only the message ID; the node moves that message to Archive.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_MESSAGE_ID`: the Graph ID of a message in that mailbox to move;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set message ID**.\n\n**Effects:** Moves one message; not undone automatically. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.email` describing the move.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor."
-    },
-    {
-        "id": "azetc0",
+        "id": "90d4847e30f4ffca",
         "type": "comment",
-        "z": "azett0",
-        "name": "Move a message in the configured mailbox (see the tab's description)",
-        "info": "**Move a message in the configured mailbox**\n\nThis file was the \"message user\" example. The mailbox is chosen on the **email configuration**, not by `msg.mailbox`. The inject sets only the message ID; the node moves that message to Archive.\n\n**Prerequisites:** the `@faigle/node-red-contrib-azure-apps` package, and a **test mailbox** in a Microsoft 365 tenant that an Entra identity may use through Microsoft Graph.\n\n**Setup:** before you start Node-RED, set `NODE_RED_EXAMPLE_AZURE_MAILBOX` to the test mailbox (user ID or address) and:\n- `NODE_RED_EXAMPLE_AZURE_MESSAGE_ID`: the Graph ID of a message in that mailbox to move;\nThe authentication node **EDIT ME: example Microsoft Graph identity** uses **Microsoft Entra ID**: the node uses whatever identity the\nNode-RED process can obtain (environment variables, managed identity, Azure CLI login). Run it under a **dedicated test identity**\nwith mail permissions on the test mailbox only. This example contains no secret.\n\nIf a variable is unset, the node reports what is missing and sends no request.\n\n**Activation:** this tab is disabled, and its configuration nodes are on the same tab. Enable the tab, deploy, then click **Set message ID**.\n\n**Effects:** Moves one message; not undone automatically. Configure everything before you enable the tab: a node checks its fields when the flow reaches it, so earlier steps of a click may already have run. Nothing is rolled back.\n\n**Expected result:** `msg.email` describing the move.\n\n**Cleanup:** remove what the example created or moved in the test mailbox.\n\n**Not verified:** a real tenant, mailbox or Graph permission (the tests fake Graph and the identity), and behaviour in the editor.",
-        "x": 220,
+        "name": "email-transfer — 04 Message user",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup. This example resolves Connection > Mailbox from msg.mailbox for each input.",
+        "x": 300,
         "y": 40,
         "wires": []
     },
     {
-        "id": "azet4000a",
+        "id": "498dfa2c63f623fb",
         "type": "azure-auth-config",
-        "z": "azett0",
-        "name": "EDIT ME: example Microsoft Graph identity",
+        "name": "Configure Azure authentication",
         "authType": "entra",
         "accountName": ""
     },
     {
-        "id": "azet4000",
+        "id": "35857292b247940b",
         "type": "azure-email-config",
-        "z": "azett0",
-        "name": "EDIT ME: example test mailbox",
-        "auth": "azet4000a",
-        "userId": "NODE_RED_EXAMPLE_AZURE_MAILBOX",
-        "userIdType": "env"
+        "name": "Configure test mailbox",
+        "auth": "498dfa2c63f623fb",
+        "userId": "mailbox",
+        "userIdType": "msg"
     },
     {
-        "id": "azet4001",
+        "id": "1b590a17d7ae672b",
         "type": "inject",
-        "name": "Set message ID",
+        "name": "1. Set message ID",
         "props": [
             {
                 "p": "messageId",
-                "v": "NODE_RED_EXAMPLE_AZURE_MESSAGE_ID",
-                "vt": "env"
+                "v": "PASTE-TEST-MESSAGE-ID",
+                "vt": "str"
+            },
+            {
+                "p": "mailbox",
+                "v": "test-mailbox@example.com",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -49,36 +44,34 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 190,
-        "y": 120,
+        "x": 180,
+        "y": 140,
         "wires": [
             [
-                "azet4002"
+                "0d110887197193d7"
             ]
-        ],
-        "z": "azett0"
+        ]
     },
     {
-        "id": "azet4002",
+        "id": "0d110887197193d7",
         "type": "azure-email-transfer",
-        "name": "Move in the configured mailbox",
-        "config": "azet4000",
+        "name": "Mailbox from msg.mailbox",
+        "config": "35857292b247940b",
         "dynamic": false,
         "messageId": "messageId",
         "messageIdType": "msg",
         "destinationId": "archive",
         "destinationName": "Archive",
-        "x": 450,
-        "y": 120,
+        "x": 480,
+        "y": 140,
         "wires": [
             [
-                "azet4003"
+                "51c1fd7690ba1164"
             ]
-        ],
-        "z": "azett0"
+        ]
     },
     {
-        "id": "azet4003",
+        "id": "51c1fd7690ba1164",
         "type": "debug",
         "name": "msg.email",
         "active": true,
@@ -89,9 +82,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 690,
-        "y": 120,
-        "wires": [],
-        "z": "azett0"
+        "x": 780,
+        "y": 140,
+        "wires": []
     }
 ]
