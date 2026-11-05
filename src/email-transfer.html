@@ -24,6 +24,20 @@
             messageIdType: { value: 'msg' },
             destinationId: { value: 'archive', required: true },
             destinationName: { value: 'Archive' },
+            timeoutMs: {
+                value: 120000,
+                validate: function (v) {
+                    if (v === '' || v === undefined) return true;
+                    var n = Number(v);
+                    return Number.isSafeInteger(n) && (n === 0 || n >= 1000);
+                },
+            },
+            maxResponseSize: {
+                value: 16,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -54,6 +68,18 @@
                     $('#node-input-destinationId option:selected').text(),
                 );
             });
+
+            function escapeHtml(text) {
+                return String(text).replace(/[&<>"']/g, function (c) {
+                    return {
+                        '&': '&amp;',
+                        '<': '&lt;',
+                        '>': '&gt;',
+                        '"': '&quot;',
+                        "'": '&#39;',
+                    }[c];
+                });
+            }
 
             function loadFolders(showWarning) {
                 var configId = $('#node-input-config').val();
@@ -107,7 +133,8 @@
                                 ? xhr.responseJSON.message
                                 : 'Unable to load mail folders.';
 
-                        if (showWarning) RED.notify(message, 'error');
+                        // RED.notify renders HTML; the server text is shown as text only.
+                        if (showWarning) RED.notify(escapeHtml(message), 'error');
                     })
                     .always(function () {
                         button.prop('disabled', false);
@@ -195,6 +222,38 @@
                 <input type="hidden" id="node-input-destinationName" />
             </div>
         </fieldset>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Limits</legend>
+
+            <div class="form-row">
+                <label for="node-input-timeoutMs">
+                    <i class="fa fa-clock-o"></i>
+                    Timeout (ms)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-timeoutMs"
+                    min="0"
+                    step="1000"
+                    placeholder="120000 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -218,6 +277,13 @@ Moves an email to a selected Microsoft Graph mail folder using the selected **Az
   The Microsoft Graph mail folder ID to which the message will be moved. Use the refresh button to retrieve all root and nested folders for a static User ID / Email.
 
 Folder loading in the editor requires a deployed **Email Config** whose **User ID / Email** uses the static `str` type. Dynamic account values cannot be resolved until the node receives a message.
+
+
+### Limits and security
+
+- **Timeout (ms)** (default 120000, `0` = no limit) covers each Graph request, including reading the body (`REQUEST_TIMEOUT`). **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). Redirects are refused.
+- A Mailbox from msg can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
+- Message IDs `.` and `..` are refused (`INVALID_MESSAGE_ID`). Folder loading in the editor follows Graph `nextLink`s only on `https://graph.microsoft.com` and stops after 500 requests, 32 levels, 10000 folders or 120 s.
 
 ---
 

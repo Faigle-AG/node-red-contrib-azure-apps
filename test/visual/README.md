@@ -60,7 +60,9 @@ These are **UI tests**, not a live-service validation or security audit. Use the
 
 - Playwright is pinned in the development dependencies. Use its downloaded Chromium, the same OS/fonts, locale, viewport and package lockfile for baseline creation and comparison. Review baselines after upgrading Node-RED, Playwright or fonts.
 - `test/visual/snapshots/`: reviewable image baselines, organized by platform, browser and node spec.
-- `playwright-report/`, `test-results/`: disposable, git/lint/format-ignored reports and traces. They are not published with the npm package. Remove them when no longer needed.
+- `test/report/`: HTML report and attached screenshots from the latest run. Open it with `npm run test:visual:report`.
+- `test/results/visual/`: raw test artifacts, including failure diagnostics and traces. Successful runs may leave only the hidden `.last-run.json` status file.
+- Both output directories are disposable, ignored by Git/lint/formatting, and excluded from the published npm package. A new run replaces the previous output; copy reports elsewhere before rerunning if you want to keep them. Removing these directories does not remove reviewed baselines.
 - `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`: optional absolute path to a system Chromium for environments where the bundled browser cannot run. This changes the rendering environment; do not mix its baselines with a different browser build.
 - `VISUAL_BASELINE_DIR`: optional absolute directory for an isolated baseline set, useful for disposable verification. Default is this package's `test/visual/snapshots/`.
 

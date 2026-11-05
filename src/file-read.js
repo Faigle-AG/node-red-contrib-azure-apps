@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     function createError(message, code, cause) {
         const err = new Error(message);
@@ -49,6 +50,7 @@ module.exports = function (RED) {
         if (segments.some((segment) => segment === '.' || segment === '..')) {
             throw createError('Source path cannot contain . or .. segments', 'INVALID_PATH');
         }
+        safety.assertValidNames(normalized, 'Source path');
 
         return normalized;
     }
@@ -92,6 +94,33 @@ module.exports = function (RED) {
         return directoryClient.getFileClient(fileName);
     }
 
+    // Downloads the whole file. With a size limit, the size is taken from the properties (fetched
+    // unless a stat already did) before anything is allocated, and the download asks for exactly
+    // that many bytes, so the buffer never exceeds the limit (SEC-AZST-02). Without a limit (0)
+    // the SDK sizes the buffer itself, as before.
+    async function readFile(fileClient, properties, maxBytes, request) {
+        if (!maxBytes) {
+            return request((signal) =>
+                fileClient.downloadToBuffer(0, undefined, { abortSignal: signal }),
+            );
+        }
+        const current =
+            properties ||
+            (await request((signal) => fileClient.getProperties({ abortSignal: signal })));
+        const size = Number(current && current.contentLength);
+        if (!Number.isSafeInteger(size) || size < 0) {
+            throw createError('File size is unknown; refusing an unbounded read', 'FILE_TOO_LARGE');
+        }
+        if (size > maxBytes) {
+            throw createError(
+                `File is ${size} bytes, larger than the maximum read size of ${maxBytes} bytes`,
+                'FILE_TOO_LARGE',
+            );
+        }
+        if (size === 0) return Buffer.alloc(0);
+        return request((signal) => fileClient.downloadToBuffer(0, size, { abortSignal: signal }));
+    }
+
     function AzureFileReadNode(config) {
         RED.nodes.createNode(this, config);
 
@@ -106,6 +135,8 @@ module.exports = function (RED) {
         this.sourceType = config.sourceType || 'str';
         this.target = config.target || 'file';
         this.targetType = config.targetType || 'msg';
+        this.baseDirectory = config.baseDirectory;
+        this.maxFileSize = config.maxFileSize;
 
         const node = this;
         extendNode(node);
@@ -161,6 +192,12 @@ module.exports = function (RED) {
                     throw createError(`Unsupported target property type: ${node.targetType}`);
                 }
 
+                // Limits and the base directory come only from the configuration (SEC-AZST-02/05).
+                const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
+                const maxBytes = safety.maxFileSizeBytes(node.maxFileSize);
+                const timeoutMs = safety.requestTimeoutMs(node.configNode);
+                const request = (call) => safety.withDeadline(timeoutMs, abortSignal, call);
+
                 const currentShareName = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
@@ -213,7 +250,9 @@ module.exports = function (RED) {
 
                 // The node may have closed while the share and path were read.
                 if (closing) return finishClosed();
+                const shareName = safety.validateShareName(currentShareName);
                 const filename = normalizeAzurePath(sourcePathRaw);
+                safety.assertInsideBase(filename, baseDirectory, 'Source path');
                 const parsed = path.posix.parse(filename);
 
                 const file = {
@@ -226,7 +265,7 @@ module.exports = function (RED) {
                 };
 
                 const serviceClient = node.configNode.getClient();
-                const shareClient = serviceClient.getShareClient(currentShareName);
+                const shareClient = serviceClient.getShareClient(shareName);
                 const fileClient = getFileClient(shareClient, filename);
 
                 node.status.processing('processing...');
@@ -237,7 +276,9 @@ module.exports = function (RED) {
 
                 if (runStat) {
                     try {
-                        properties = await fileClient.getProperties({ abortSignal });
+                        properties = await request((signal) =>
+                            fileClient.getProperties({ abortSignal: signal }),
+                        );
                         fileExists = true;
                         if (closing) return finishClosed();
                     } catch (err) {
@@ -252,9 +293,8 @@ module.exports = function (RED) {
                     }
 
                     try {
-                        file.data = await fileClient.downloadToBuffer(0, undefined, {
-                            abortSignal,
-                        });
+                        file.data = await readFile(fileClient, properties, maxBytes, request);
+                        if (closing) return finishClosed();
                         fileExists = true;
                         acts.push('Read');
                     } catch (err) {
@@ -267,7 +307,9 @@ module.exports = function (RED) {
 
                 if (runExists) {
                     if (fileExists === undefined) {
-                        fileExists = await fileClient.exists({ abortSignal });
+                        fileExists = await request((signal) =>
+                            fileClient.exists({ abortSignal: signal }),
+                        );
                     }
                     file.exists = fileExists;
                     acts.push(fileExists ? 'Exists' : 'Not Found');
@@ -281,11 +323,12 @@ module.exports = function (RED) {
                         )
                             file.filetype = 'directory';
 
+                        // An allowlisted copy, never the SDK response object (SEC-AZST-01).
                         file.stats = {
                             size: properties.contentLength,
                             mtime: properties.lastModified,
                             ctime: properties.fileCreatedOn || properties.lastModified,
-                            ...properties,
+                            ...safety.pickStats(properties),
                         };
                         acts.push('Stat');
                     } else {

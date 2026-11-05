@@ -9,53 +9,51 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
+    const { GRAPH_ORIGIN } = safety;
 
+    // Folder discovery for the editor: pages, depth, folder count and time are bounded, and
+    // nextLink stays on Graph (SEC-AZAI-07).
     async function listMailFolders(userId, token) {
         const folders = [];
         const encodedUserId = encodeURIComponent(userId);
+        const budget = safety.folderBudget();
 
-        async function loadFolders(url, parentPath) {
-            while (url) {
-                const response = await fetch(url, {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                        Accept: 'application/json',
-                    },
+        async function loadFolders(url, parentPath, depth) {
+            budget.depth(depth);
+            const items = await safety.listGraphCollection(fetch, url, token, budget);
+
+            for (const folder of items) {
+                budget.folder();
+                const path = parentPath
+                    ? `${parentPath} › ${folder.displayName}`
+                    : folder.displayName;
+
+                folders.push({
+                    id: folder.id,
+                    path,
                 });
 
-                if (!response.ok) {
-                    const errData = await response.text();
-                    throw new Error(`Graph API error ${response.status}: ${errData}`);
-                }
-
-                const data = await response.json();
-
-                for (const folder of data.value || []) {
-                    const path = parentPath
-                        ? `${parentPath} › ${folder.displayName}`
-                        : folder.displayName;
-
-                    folders.push({
-                        id: folder.id,
+                const id = String(folder.id || '');
+                if (folder.childFolderCount > 0 && id && id !== '.' && id !== '..') {
+                    await loadFolders(
+                        `${GRAPH_ORIGIN}/v1.0/users/${encodedUserId}/mailFolders/${encodeURIComponent(id)}/childFolders?includeHiddenFolders=true&$select=id,displayName,childFolderCount`,
                         path,
-                    });
-
-                    if (folder.childFolderCount > 0) {
-                        await loadFolders(
-                            `https://graph.microsoft.com/v1.0/users/${encodedUserId}/mailFolders/${encodeURIComponent(folder.id)}/childFolders?includeHiddenFolders=true&$select=id,displayName,childFolderCount`,
-                            path,
-                        );
-                    }
+                        depth + 1,
+                    );
                 }
-
-                url = data['@odata.nextLink'];
             }
         }
 
-        await loadFolders(
-            `https://graph.microsoft.com/v1.0/users/${encodedUserId}/mailFolders?includeHiddenFolders=true&$select=id,displayName,childFolderCount`,
-            '',
-        );
+        try {
+            await loadFolders(
+                `${GRAPH_ORIGIN}/v1.0/users/${encodedUserId}/mailFolders?includeHiddenFolders=true&$select=id,displayName,childFolderCount`,
+                '',
+                1,
+            );
+        } finally {
+            budget.clear();
+        }
 
         folders.sort(function (a, b) {
             return a.path.localeCompare(b.path);
@@ -85,10 +83,15 @@ module.exports = function (RED) {
                 }
 
                 const userId = String(configNode.userId || '').trim();
-                if (!userId) {
+                if (!userId || userId === '.' || userId === '..') {
                     return res.status(400).json({
                         message: 'User ID / Email is required in Azure Email Config',
                     });
+                }
+                try {
+                    safety.checkMailbox(configNode, userId);
+                } catch (err) {
+                    return res.status(400).json({ message: err.message });
                 }
 
                 const accessToken = await configNode.getToken(
@@ -115,6 +118,8 @@ module.exports = function (RED) {
         this.messageIdType = config.messageIdType || 'msg';
         this.destinationId = config.destinationId || 'archive';
         this.destinationName = config.destinationName || 'Archive';
+        this.timeoutMs = config.timeoutMs;
+        this.maxResponseSize = config.maxResponseSize;
 
         var node = this;
         extendNode(node);
@@ -138,6 +143,7 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
+            let request = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -172,6 +178,8 @@ module.exports = function (RED) {
                     error.code = 'INVALID_USER_ID';
                     throw error;
                 }
+                safety.rejectDotSegment(currentUserId, 'User ID / Email', 'INVALID_USER_ID');
+                safety.checkMailbox(node.configNode, currentUserId);
 
                 const msgIdRaw = node.dynamic
                     ? msg.email && msg.email.messageId
@@ -188,6 +196,10 @@ module.exports = function (RED) {
 
                 if (!msgIdRaw) throw new Error('Message ID is missing');
                 if (!destIdRaw) throw new Error('Destination Folder ID is missing');
+                // '..' would climb out of /messages/{id} (SEC-AZAI-09).
+                safety.rejectDotSegment(String(msgIdRaw), 'Message ID', 'INVALID_MESSAGE_ID');
+                const timeoutMs = safety.toLimit(node.timeoutMs, 'Timeout', 120000, 1000);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 16);
 
                 node.status.processing('authenticating...');
 
@@ -202,8 +214,11 @@ module.exports = function (RED) {
                     destinationId: destIdRaw,
                 };
 
-                const url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(currentUserId)}/messages/${encodeURIComponent(msgIdRaw)}/move`;
+                const url = `${GRAPH_ORIGIN}/v1.0/users/${encodeURIComponent(currentUserId)}/messages/${encodeURIComponent(msgIdRaw)}/move`;
 
+                // The deadline stays armed until the body has been read (SEC-AZAI-11).
+                request = safety.deadline(controller.signal, timeoutMs, 'Graph request');
+                const readOptions = { maxBytes, signal: request.signal, label: 'Graph response' };
                 const response = await fetch(url, {
                     method: 'POST',
                     headers: {
@@ -212,15 +227,18 @@ module.exports = function (RED) {
                         Accept: 'application/json',
                     },
                     body: JSON.stringify(payload),
-                    signal: controller.signal,
+                    signal: request.signal,
+                    redirect: 'error',
                 });
 
                 if (!response.ok) {
-                    const errData = await response.text();
+                    const errData = await safety.readBody(response, readOptions);
                     throw new Error(`Graph API error ${response.status}: ${errData}`);
                 }
 
-                const data = await response.json();
+                const data = await safety.readBody(response, { ...readOptions, json: true });
+                request.clear();
+                request = null;
                 if (closing) return finishClosed();
 
                 var emailDetails = {
@@ -236,12 +254,19 @@ module.exports = function (RED) {
                 send(msg);
 
                 if (done) done();
-            } catch (err) {
+            } catch (caught) {
+                const timedOut = request ? request.timedOut() : false;
                 if (closing) return finishClosed();
+                const err = timedOut
+                    ? safety.createError('Graph request timed out', 'REQUEST_TIMEOUT', {
+                          cause: caught,
+                      })
+                    : safety.normalizeFetchError(caught);
                 node.status.failed(err.code || err.message || 'Azure Graph error');
                 if (done) done(err);
                 else node.error(err, msg);
             } finally {
+                if (request) request.clear();
                 pending.delete(controller);
             }
         });

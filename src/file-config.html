@@ -14,10 +14,21 @@
 
                     if (authNode && authNode.authType === 'connectionString') return true;
                     if (!v || v.trim() === '') return false;
+                    // A SAS or user info in the URL would be saved in the flow: refused.
+                    var type = $('#node-config-input-serviceUrlType').length
+                        ? $('#node-config-input-serviceUrlType').val()
+                        : this.serviceUrlType;
+                    if ((type || 'str') === 'str' && /[?@]/.test(v)) return false;
                     return RED.validators.typedInput('serviceUrlType').call(this, v);
                 },
             },
             serviceUrlType: { value: 'str' },
+            timeoutMs: {
+                value: 300000,
+                validate: function (v) {
+                    return /^\d*$/.test(String(v === undefined || v === null ? '' : v).trim());
+                },
+            },
         },
         label: function () {
             return this.name || this.serviceUrl || 'Azure Files Config';
@@ -78,6 +89,18 @@
                 />
                 <input type="hidden" id="node-config-input-serviceUrlType" />
             </div>
+
+            <div class="form-row">
+                <label for="node-config-input-timeoutMs">
+                    <i class="fa fa-clock-o"></i>
+                    Timeout (ms)
+                </label>
+                <input
+                    type="text"
+                    id="node-config-input-timeoutMs"
+                    placeholder="300000 (0 = no limit)"
+                />
+            </div>
         </fieldset>
     </div>
 </script>
@@ -88,6 +111,12 @@
 Shared Azure Files service configuration for file and directory nodes.
 
 - **Azure Config**: shared Azure authentication configuration.
-- **File Service URL**: `https://<account>.file.core.windows.net` or the storage account name. Not required when the selected authentication uses a storage connection string.
+- **File Service URL**: `https://<account>.file.core.windows.net` or the storage account name. Not required when the selected authentication uses a storage connection string. It must use `https:` and must not contain a query string or user info (`INVALID_SERVICE_URL`): the URL is saved in the flow, so enter a SAS token as the **SAS Token** credential of the authentication configuration instead.
+- **Timeout (ms)**: the longest a single storage request (one SDK call, including its retries) may take, default `300000` (5 minutes). A longer request is aborted and fails with `TIMEOUT`. `0` means no limit.
+
+### Security
+
+- A **storage connection string** must use an HTTPS file endpoint (`DefaultEndpointsProtocol=https`, or an `https://` `FileEndpoint`); `http` fails with `INVALID_SERVICE_URL` before any request.
+- With **Microsoft Entra ID**, Azure Files requires the *Storage File Data Privileged Reader* or *Privileged Contributor* role: the nodes send requests with backup intent, which bypasses file and directory ACLs. Assign the role to the identity on the one share it needs (scope `.../fileServices/default/fileshares/<share>`), not on the storage account. To limit which credential Node-RED uses, pin the credential type in the authentication configuration.
 </script>
 <!-- @formatter:on -->

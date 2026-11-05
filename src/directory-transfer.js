@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     const MAX_RANGE_SIZE = 4 * 1024 * 1024;
 
@@ -35,6 +36,9 @@ module.exports = function (RED) {
         if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
             throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
         }
+        // Also keeps '?' out of a rename destination, where the SDK would read it as the start
+        // of a query string (SEC-AZST-03).
+        safety.assertValidNames(normalized, label);
         return normalized;
     }
 
@@ -47,14 +51,17 @@ module.exports = function (RED) {
 
     // Creates each missing level of directoryPath. After close it stops between levels; `changed`
     // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress) {
+    async function ensureDirectory(shareClient, directoryPath, progress, request) {
         let client = shareClient.rootDirectoryClient;
         if (!directoryPath) return client;
         const segments = directoryPath.split('/');
         for (let index = 0; index < segments.length; index += 1) {
             if (index > 0) progress.boundary();
             client = client.getDirectoryClient(segments[index]);
-            const response = await progress.mutate(() => client.createIfNotExists());
+            const level = client;
+            const response = await progress.mutate(() =>
+                request((signal) => level.createIfNotExists({ abortSignal: signal })),
+            );
             if (response.succeeded) progress.changed = true;
         }
         return client;
@@ -100,17 +107,24 @@ module.exports = function (RED) {
 
     // Lists a directory for a multi-step action page by page. After close it stops before the next
     // item and before requesting another page; a page without a continuation token ends the
-    // listing.
-    async function* listForAction(directoryClient, progress) {
-        const pages = directoryClient.listFilesAndDirectories().byPage();
-        for (;;) {
-            const { value: page } = await pages.next();
-            for (const item of pageItems(page)) {
+    // listing. Each page request runs with the request deadline (SEC-AZST-08); close does not
+    // abort it.
+    async function* listForAction(directoryClient, progress, timeoutMs) {
+        const pages = safety.pagedListing(timeoutMs, null, (abortSignal) =>
+            directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
+        );
+        try {
+            for (;;) {
+                const { value: page } = await pages.next();
+                for (const item of pageItems(page)) {
+                    progress.boundary();
+                    yield item;
+                }
+                if (!page.continuationToken) return;
                 progress.boundary();
-                yield item;
             }
-            if (!page.continuationToken) return;
-            progress.boundary();
+        } finally {
+            pages.release();
         }
     }
 
@@ -131,9 +145,11 @@ module.exports = function (RED) {
     }
 
     // Once the destination file is created, close does not stop its range copies part-way (other
-    // failures still can).
-    async function copyFile(sourceFileClient, destinationFileClient, progress) {
-        const properties = await sourceFileClient.getProperties();
+    // failures still can). Every call runs with the request deadline (SEC-AZST-08).
+    async function copyFile(sourceFileClient, destinationFileClient, progress, request) {
+        const properties = await request((signal) =>
+            sourceFileClient.getProperties({ abortSignal: signal }),
+        );
         progress.boundary();
         const size = Number(properties.contentLength || 0);
         const createOptions = {};
@@ -142,39 +158,63 @@ module.exports = function (RED) {
         if (Object.keys(headers).length > 0) createOptions.fileHttpHeaders = headers;
         if (properties.metadata) createOptions.metadata = properties.metadata;
 
-        await progress.mutate(() => destinationFileClient.create(size, createOptions));
+        await progress.mutate(() =>
+            request((signal) =>
+                destinationFileClient.create(size, { ...createOptions, abortSignal: signal }),
+            ),
+        );
         progress.changed = true;
         for (let offset = 0; offset < size; offset += MAX_RANGE_SIZE) {
             const count = Math.min(MAX_RANGE_SIZE, size - offset);
-            const buffer = await sourceFileClient.downloadToBuffer(offset, count);
-            await destinationFileClient.uploadRange(buffer, offset, count);
+            const buffer = await request((signal) =>
+                sourceFileClient.downloadToBuffer(offset, count, { abortSignal: signal }),
+            );
+            await request((signal) =>
+                destinationFileClient.uploadRange(buffer, offset, count, { abortSignal: signal }),
+            );
         }
     }
 
+    // `context.maxDepth` bounds the levels below the copied directory (SEC-AZST-06); a deeper
+    // subdirectory fails the copy with TOO_DEEP before it is created.
     async function copyDirectoryRecursive(
         sourceDirectory,
         destinationDirectory,
         counters,
         progress,
+        context,
+        depth = 0,
     ) {
-        const response = await progress.mutate(() => destinationDirectory.createIfNotExists());
+        const { request } = context;
+        const response = await progress.mutate(() =>
+            request((signal) => destinationDirectory.createIfNotExists({ abortSignal: signal })),
+        );
         if (response.succeeded) progress.changed = true;
         counters.directories += 1;
         progress.boundary();
 
-        for await (const item of listForAction(sourceDirectory, progress)) {
+        for await (const item of listForAction(sourceDirectory, progress, context.timeoutMs)) {
             if (item.kind === 'directory') {
+                if (context.maxDepth && depth + 1 > context.maxDepth) {
+                    throw createError(
+                        `Directory copy goes deeper than the maximum depth of ${context.maxDepth} levels`,
+                        'TOO_DEEP',
+                    );
+                }
                 await copyDirectoryRecursive(
                     sourceDirectory.getDirectoryClient(item.name),
                     destinationDirectory.getDirectoryClient(item.name),
                     counters,
                     progress,
+                    context,
+                    depth + 1,
                 );
             } else {
                 await copyFile(
                     sourceDirectory.getFileClient(item.name),
                     destinationDirectory.getFileClient(item.name),
                     progress,
+                    request,
                 );
                 counters.files += 1;
             }
@@ -194,6 +234,8 @@ module.exports = function (RED) {
         this.destination = config.destination;
         this.destinationType = config.destinationType || 'str';
         this.recursive = config.recursive !== false;
+        this.baseDirectory = config.baseDirectory;
+        this.maxDepth = config.maxDepth;
 
         const node = this;
         extendNode(node);
@@ -243,7 +285,21 @@ module.exports = function (RED) {
                     }
                 }
 
-                const shareName = await node.getValidatedProperty(
+                // Limits and the base directory come only from the configuration (SEC-AZST-05/06).
+                const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
+                const timeoutMs = safety.requestTimeoutMs(node.configNode);
+                const request = (call) => safety.withDeadline(timeoutMs, null, call);
+                const context = {
+                    request,
+                    timeoutMs,
+                    maxDepth: safety.parseLimit(
+                        node.maxDepth,
+                        safety.DEFAULTS.maxDepth,
+                        'Max depth',
+                    ),
+                };
+
+                const shareNameRaw = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
                     msg,
@@ -298,8 +354,13 @@ module.exports = function (RED) {
 
                 // The node may have closed while the share and paths were read.
                 if (closing) return finishClosed();
+                const shareName = safety.validateShareName(shareNameRaw);
                 const sourcePath = normalizeAzurePath(sourceRaw, 'Source path');
                 const destinationPath = normalizeAzurePath(destinationRaw, 'Destination path');
+                // Neither the base directory itself nor anything outside it can be moved, copied
+                // or replaced.
+                safety.assertInsideBase(sourcePath, baseDirectory, 'Source path');
+                safety.assertInsideBase(destinationPath, baseDirectory, 'Destination path');
 
                 if (sourcePath === destinationPath) {
                     node.status.info('Source and Destination are identical');
@@ -336,7 +397,7 @@ module.exports = function (RED) {
 
                     const destinationParent = path.posix.dirname(destinationPath);
                     if (destinationParent && destinationParent !== '.') {
-                        await ensureDirectory(shareClient, destinationParent, progress);
+                        await ensureDirectory(shareClient, destinationParent, progress, request);
                         progress.boundary();
                     }
 
@@ -346,20 +407,29 @@ module.exports = function (RED) {
                         destinationDirectory,
                         counters,
                         progress,
+                        context,
                     );
                 } else {
                     if (recursive) {
                         const destinationParent = path.posix.dirname(destinationPath);
                         if (destinationParent && destinationParent !== '.') {
-                            await ensureDirectory(shareClient, destinationParent, progress);
+                            await ensureDirectory(
+                                shareClient,
+                                destinationParent,
+                                progress,
+                                request,
+                            );
                             progress.boundary();
                         }
                     }
                     await progress.mutate(() =>
-                        sourceDirectory.rename(destinationPath, {
-                            replaceIfExists: true,
-                            ignoreReadOnly: true,
-                        }),
+                        request((signal) =>
+                            sourceDirectory.rename(destinationPath, {
+                                replaceIfExists: true,
+                                ignoreReadOnly: true,
+                                abortSignal: signal,
+                            }),
+                        ),
                     );
                 }
 

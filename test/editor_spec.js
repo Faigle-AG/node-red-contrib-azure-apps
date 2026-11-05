@@ -110,3 +110,136 @@ describe('azure palette', function () {
         });
     }
 });
+
+// Security options of the AI Search, Document Intelligence, Foundry and email editors (SEC-AZAI):
+// saved defaults, their validators, and a form field for each.
+const SECURITY_OPTIONS = {
+    'ai-search-index.html': [
+        'azure-ai-search-index',
+        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16 },
+    ],
+    'ai-search-query.html': [
+        'azure-ai-search-query',
+        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 100 },
+    ],
+    'ai-search-sync.html': [
+        'azure-ai-search-sync',
+        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16 },
+    ],
+    'document-intelligence.html': [
+        'azure-document-intelligence',
+        {
+            allowedHosts: '',
+            allowedHostsOnly: false,
+            timeoutMs: 120000,
+            analysisTimeoutMs: 600000,
+            maxPolls: 600,
+            maxResponseSize: 100,
+        },
+    ],
+    'foundry-llm.html': [
+        'azure-foundry-llm',
+        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16, userItemsOnly: false },
+    ],
+    'email-config.html': ['azure-email-config', { allowedMailboxes: '' }],
+    'email-read.html': ['azure-email-read', { timeoutMs: 120000, maxResponseSize: 100 }],
+    'email-transfer.html': ['azure-email-transfer', { timeoutMs: 120000, maxResponseSize: 16 }],
+    'email-write.html': ['azure-email-write', { timeoutMs: 120000, maxResponseSize: 16 }],
+};
+
+// Values each validator accepts and rejects.
+const SECURITY_VALIDATION = {
+    allowedHosts: [
+        ['', 'search.contoso.com', 'a.example.com, *.b.example.com', 'x.example.com;y.example.com'],
+        ['https://a.example.com', 'a.example.com/path', '*.', 'a..b', 'host:443'],
+    ],
+    maxResponseSize: [
+        ['', 0, '0', '0.5', 16, '100'],
+        [-1, '-0.1', 'x'],
+    ],
+    timeoutMs: [
+        ['', 0, '0', 1000, '120000'],
+        [999, '1.5', -1, 'x'],
+    ],
+    analysisTimeoutMs: [
+        ['', 0, 1000, 600000],
+        [999, -1, 'x'],
+    ],
+    maxPolls: [
+        ['', 0, 1, '600'],
+        [-1, '1.5', 'x'],
+    ],
+};
+
+describe('azure editors: security options (SEC-AZAI)', function () {
+    for (const [file, [type, options]] of Object.entries(SECURITY_OPTIONS)) {
+        describe(type, function () {
+            const html = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+            const definition = loadDefinitions(html).get(type);
+            const prefix = type === 'azure-email-config' ? 'node-config-input' : 'node-input';
+
+            for (const [name, value] of Object.entries(options)) {
+                it(`${name}: saved default ${JSON.stringify(value)} and a form field`, function () {
+                    assert.equal(definition.defaults[name].value, value);
+                    assert.match(html, new RegExp(`id="${prefix}-${name}"`));
+                });
+
+                if (SECURITY_VALIDATION[name]) {
+                    it(`${name}: validator`, function () {
+                        const [valid, invalid] = SECURITY_VALIDATION[name];
+                        const { validate } = definition.defaults[name];
+                        for (const v of valid) assert.equal(validate(v), true, `accepts ${v}`);
+                        for (const v of invalid) assert.equal(validate(v), false, `rejects ${v}`);
+                    });
+                }
+            }
+        });
+    }
+
+    it('email-read: Email Count is validated like the runtime (integer 1-1000)', function () {
+        const html = fs.readFileSync(path.join(__dirname, '../src/email-read.html'), 'utf8');
+        const registered = new Map();
+        const RED = {
+            nodes: { registerType: (type, definition) => registered.set(type, definition) },
+            validators: { typedInput: () => () => true, number: () => () => true },
+        };
+        // No editor form is open, so the validator reads `this.dynamic`.
+        const $ = () => ({ length: 0 });
+        for (const [, source] of html.matchAll(
+            /<script type="text\/javascript">([\s\S]*?)<\/script>/g,
+        ))
+            vm.runInNewContext(source, { RED, $ });
+        const { validate } = registered.get('azure-email-read').defaults.limit;
+        for (const v of ['', 1, '1', 10, ' 25 ', 1000, '1000'])
+            assert.equal(validate.call({ dynamic: false }, v), true, `accepts ${v}`);
+        for (const v of [0, '0', 1001, '2.5', -1, 'x', '1&$filter=x'])
+            assert.equal(validate.call({ dynamic: false }, v), false, `rejects ${v}`);
+        assert.equal(validate.call({ dynamic: true }, 'x'), true, 'dynamic mode reads msg.email');
+    });
+
+    it('document-intelligence: the editor defaults equal the runtime fallbacks', function () {
+        const html = fs.readFileSync(
+            path.join(__dirname, '../src/document-intelligence.html'),
+            'utf8',
+        );
+        const { defaults } = loadDefinitions(html).get('azure-document-intelligence');
+        const { LIMITS } = require('../src/document-intelligence.js');
+        for (const [name, value] of Object.entries(LIMITS)) {
+            assert.equal(defaults[name].value, value, name);
+        }
+    });
+
+    it('the editors warn about runtime endpoints and mailboxes', function () {
+        for (const file of [
+            'ai-search-index.html',
+            'ai-search-query.html',
+            'ai-search-sync.html',
+            'document-intelligence.html',
+            'foundry-llm.html',
+            'email-config.html',
+        ]) {
+            const html = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+            assert.match(html, /class="form-tips"[\s\S]*?Security:/, file);
+        }
+    });
+});

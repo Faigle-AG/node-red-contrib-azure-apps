@@ -54,6 +54,31 @@ describe('visual test coverage contract', function () {
         }
     });
 
+    it('keeps generated artifacts and the report under test/', function () {
+        this.timeout(10000);
+        const config = require('./visual/playwright.config');
+        assert.equal(config.outputDir, path.join(__dirname, 'results', 'visual'));
+        const html = config.reporter.find((reporter) => reporter[0] === 'html');
+        assert.ok(html, 'HTML reporter must be configured');
+        assert.equal(html[1].outputFolder, path.join(__dirname, 'report'));
+        assert.equal(config.testDir, visual);
+        assert.equal(manifest.scripts['test:visual:report'], 'playwright show-report test/report');
+    });
+
+    it('ignores generated output in Git, lint and formatting', function () {
+        const eslint = fs.readFileSync(path.join(root, 'eslint.config.mjs'), 'utf8');
+        for (const directory of ['test/report', 'test/results']) {
+            for (const [file, pattern] of [
+                ['.gitignore', `/${directory}/`],
+                ['.prettierignore', `${directory}/`],
+            ]) {
+                const lines = fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/);
+                assert.ok(lines.includes(pattern), `${file} must ignore ${directory}`);
+            }
+            assert.match(eslint, new RegExp(String.raw`['"]${directory}/\*\*['"]`));
+        }
+    });
+
     it('pins the browser framework and keeps visual runs separate from runtime tests', function () {
         assert.match(manifest.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/);
         assert.match(

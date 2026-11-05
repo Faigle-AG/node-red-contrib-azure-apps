@@ -3,7 +3,7 @@
         "id": "4d30a8d227d7736c",
         "type": "comment",
         "name": "ai-search — 05 Message-driven query",
-        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
+        "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. The endpoint receives the API key, so an endpoint from msg is accepted only on Azure AI Search hosts (*.search.windows.net and the sovereign-cloud equivalents) or on hosts added under Allowed Hosts. Options from msg cannot widen the query: their filter is combined with the node Filter and their top cannot exceed the node Top (10); other options such as select override the node fields. If no documents are returned immediately after upload, retry once indexing has completed.",
         "x": 300,
         "y": 40,
         "wires": []

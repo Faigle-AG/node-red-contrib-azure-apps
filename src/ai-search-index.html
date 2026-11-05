@@ -44,6 +44,28 @@
                     return Number.isInteger(Number(v)) && Number(v) >= 1000;
                 },
             },
+            allowedHosts: {
+                value: '',
+                validate: function (v) {
+                    return String(v || '')
+                        .split(/[\s,;]+/)
+                        .every(function (host) {
+                            return (
+                                !host ||
+                                /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?$/i.test(
+                                    host,
+                                )
+                            );
+                        });
+                },
+            },
+            allowedHostsOnly: { value: false },
+            maxResponseSize: {
+                value: 16,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
             output: {
                 value: 'payload',
                 required: true,
@@ -131,6 +153,38 @@
             </div>
 
             <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="search.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Security:</strong>
+                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
+                or JSONata is accepted only for
+                <code>*.search.windows.net</code>
+                ,
+                <code>*.search.azure.us</code>
+                ,
+                <code>*.search.azure.cn</code>
+                and the hosts listed above. A literal or env endpoint is not restricted.
+            </div>
+
+            <div class="form-row">
                 <label for="node-input-indexName">
                     <i class="fa fa-database"></i>
                     Index
@@ -181,6 +235,20 @@
                     Timeout (ms)
                 </label>
                 <input type="number" id="node-input-timeoutMs" min="1000" step="1000" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
             </div>
 
             <div class="form-row flex-checkbox-row">
@@ -255,6 +323,12 @@ Example for `msg.payload`:
 ### Allow index downtime
 
 Only applies to **Create or Update**. Azure can require temporary downtime for certain schema changes, including additions to analyzers/tokenizers/token filters/character filters. Leave this disabled unless the intended schema update requires it.
+
+### Security
+
+- **Endpoint from msg**: the endpoint receives the API key or Entra token. An Endpoint typed `msg`, `flow`, `global` or JSONata is accepted only for `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn` and the hosts in **Allowed Hosts** (an exact host or `*.example.com`); otherwise the node fails with `ENDPOINT_NOT_ALLOWED` before requesting a token. **Only the hosts above** drops the Azure defaults. Anyone can create a search service under the Azure suffixes, so pin your own hosts when msg is untrusted. Literal and env endpoints are not restricted.
+- **Index** must be 1-128 lowercase letters, digits or dashes and start with a letter or digit (`INVALID_INDEX_NAME`).
+- **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). The timeout covers the whole request, including reading the body. Redirects are refused (`REDIRECT_NOT_ALLOWED`).
 
 ### Output
 

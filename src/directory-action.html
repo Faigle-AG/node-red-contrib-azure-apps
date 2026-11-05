@@ -41,6 +41,36 @@
             },
             propertyType: { value: 'msg' },
             recursive: { value: true },
+            baseDirectory: {
+                value: '',
+                validate: function (v) {
+                    // Mirrors the runtime: no . or .. segments and no character Azure Files
+                    // does not allow in names.
+                    var segments = String(v || '')
+                        .trim()
+                        .replace(/\\/g, '/')
+                        .split('/');
+                    return segments.every(function (segment) {
+                        if (segment === '.' || segment === '..') return false;
+                        return !segment.split('').some(function (c) {
+                            var code = c.charCodeAt(0);
+                            return code < 32 || code === 127 || '"\\:|<>*?'.indexOf(c) !== -1;
+                        });
+                    });
+                },
+            },
+            maxItems: {
+                value: 100000,
+                validate: function (v) {
+                    return /^\d*$/.test(String(v === undefined || v === null ? '' : v).trim());
+                },
+            },
+            maxDepth: {
+                value: 64,
+                validate: function (v) {
+                    return /^\d*$/.test(String(v === undefined || v === null ? '' : v).trim());
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -190,6 +220,43 @@
             <input type="text" id="node-input-property" />
             <input type="hidden" id="node-input-propertyType" />
         </div>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Security</legend>
+
+            <div class="form-row">
+                <label for="node-input-baseDirectory">
+                    <i class="fa fa-folder-o"></i>
+                    Base directory
+                </label>
+                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxItems">
+                    <i class="fa fa-list-ol"></i>
+                    Max items
+                </label>
+                <input type="text" id="node-input-maxItems" placeholder="100000 (0 = no limit)" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxDepth">
+                    <i class="fa fa-sitemap"></i>
+                    Max depth
+                </label>
+                <input type="text" id="node-input-maxDepth" placeholder="64 (0 = no limit)" />
+            </div>
+
+            <div class="form-row form-help-row">
+                <label></label>
+                <div class="form-help">
+                    Warning: with Load from msg.file or a msg-typed path, the message can create,
+                    list or recursively delete any directory in the share. Set a base directory to
+                    confine it.
+                </div>
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -210,11 +277,20 @@ Creates, deletes, or lists directories in an Azure Storage file share.
 
 List output differs from the local `directory-action`: `contents` is an array of metadata objects (`filetype`, `path`, `dir`, `base`, `name`, `ext`), not child names.
 
+### Security
+
+- **Base directory**: optional share path. When set, the directory path must be the base directory or lie below it (compared exactly, case-sensitive); the base directory itself can be listed and created but not deleted. Other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
+- **Max items**: most entries **List Contents** returns, default `100000`; a larger directory fails with `TOO_MANY_ITEMS` before another listing page is requested. `0` means no limit.
+- **Max depth**: most directory levels a **Recursive** delete descends below the deleted directory, default `64`; a deeper tree fails with `TOO_DEEP` (items already deleted stay deleted). `0` means no limit.
+
+The message cannot change these settings. **Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses which directory is created, listed or recursively deleted: any directory in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
+
 ### Errors
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `DIRECTORY_PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `DIRECTORY_PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
+- `TOO_MANY_ITEMS`, `TOO_DEEP`: the directory exceeds **Max items** or **Max depth**. `TIMEOUT`: a request took longer than the connection's request timeout.
 - Azure SDK codes, for example `ResourceNotFound` when listing a missing directory (also for a **Recursive** delete of one), `ParentNotFound` for a non-recursive nested create, or `DirectoryNotEmpty` for a non-recursive delete of a non-empty directory.
 
 A non-recursive delete of a missing directory succeeds with `msg.file.deleted = false`.

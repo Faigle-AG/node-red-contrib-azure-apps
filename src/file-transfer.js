@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     const MAX_RANGE_SIZE = 4 * 1024 * 1024;
 
@@ -37,6 +38,9 @@ module.exports = function (RED) {
         if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
             throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
         }
+        // Also keeps '?' out of a rename destination, where the SDK would read it as the start
+        // of a query string (SEC-AZST-03).
+        safety.assertValidNames(normalized, label);
         return normalized;
     }
 
@@ -57,14 +61,17 @@ module.exports = function (RED) {
 
     // Creates each missing level of directoryPath. After close it stops between levels; `changed`
     // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress) {
+    async function ensureDirectory(shareClient, directoryPath, progress, request) {
         let client = shareClient.rootDirectoryClient;
         if (!directoryPath) return client;
         const segments = directoryPath.split('/');
         for (let index = 0; index < segments.length; index += 1) {
             if (index > 0) progress.boundary();
             client = client.getDirectoryClient(segments[index]);
-            const response = await progress.mutate(() => client.createIfNotExists());
+            const level = client;
+            const response = await progress.mutate(() =>
+                request((signal) => level.createIfNotExists({ abortSignal: signal })),
+            );
             if (response.succeeded) progress.changed = true;
         }
         return client;
@@ -123,9 +130,11 @@ module.exports = function (RED) {
     }
 
     // Once the destination file is created, close does not stop its range copies part-way (other
-    // failures still can).
-    async function copyFile(sourceFileClient, destinationFileClient, progress) {
-        const properties = await sourceFileClient.getProperties();
+    // failures still can). Every call runs with the request deadline (SEC-AZST-08).
+    async function copyFile(sourceFileClient, destinationFileClient, progress, request) {
+        const properties = await request((signal) =>
+            sourceFileClient.getProperties({ abortSignal: signal }),
+        );
         progress.boundary();
         const size = Number(properties.contentLength || 0);
         const createOptions = {};
@@ -134,13 +143,21 @@ module.exports = function (RED) {
         if (Object.keys(headers).length > 0) createOptions.fileHttpHeaders = headers;
         if (properties.metadata) createOptions.metadata = properties.metadata;
 
-        await progress.mutate(() => destinationFileClient.create(size, createOptions));
+        await progress.mutate(() =>
+            request((signal) =>
+                destinationFileClient.create(size, { ...createOptions, abortSignal: signal }),
+            ),
+        );
         progress.changed = true;
 
         for (let offset = 0; offset < size; offset += MAX_RANGE_SIZE) {
             const count = Math.min(MAX_RANGE_SIZE, size - offset);
-            const buffer = await sourceFileClient.downloadToBuffer(offset, count);
-            await destinationFileClient.uploadRange(buffer, offset, count);
+            const buffer = await request((signal) =>
+                sourceFileClient.downloadToBuffer(offset, count, { abortSignal: signal }),
+            );
+            await request((signal) =>
+                destinationFileClient.uploadRange(buffer, offset, count, { abortSignal: signal }),
+            );
         }
     }
 
@@ -157,6 +174,7 @@ module.exports = function (RED) {
         this.destination = config.destination;
         this.destinationType = config.destinationType || 'str';
         this.createDir = config.createDir !== false;
+        this.baseDirectory = config.baseDirectory;
 
         const node = this;
         extendNode(node);
@@ -211,7 +229,12 @@ module.exports = function (RED) {
                     }
                 }
 
-                const shareName = await node.getValidatedProperty(
+                // The base directory comes only from the configuration (SEC-AZST-05).
+                const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
+                const timeoutMs = safety.requestTimeoutMs(node.configNode);
+                const request = (call) => safety.withDeadline(timeoutMs, null, call);
+
+                const shareNameRaw = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
                     msg,
@@ -268,10 +291,13 @@ module.exports = function (RED) {
 
                 // The node may have closed while the share and paths were read.
                 if (closing) return finishClosed();
+                const shareName = safety.validateShareName(shareNameRaw);
                 const sourcePath = normalizeAzurePath(sourceRaw, 'Source path');
+                safety.assertInsideBase(sourcePath, baseDirectory, 'Source path');
                 let destinationPath = null;
                 if (action !== 'delete') {
                     destinationPath = normalizeAzurePath(destinationRaw, 'Destination path');
+                    safety.assertInsideBase(destinationPath, baseDirectory, 'Destination path');
                 }
 
                 const serviceClient = node.configNode.getClient();
@@ -308,6 +334,7 @@ module.exports = function (RED) {
                             shareClient,
                             destinationFilePath.directoryPath,
                             progress,
+                            request,
                         );
                         progress.boundary();
                     }
@@ -317,20 +344,27 @@ module.exports = function (RED) {
                             shareClient,
                             destinationFilePath.directoryPath,
                         ).getFileClient(destinationFilePath.fileName);
-                        await copyFile(sourceFileClient, destinationFileClient, progress);
+                        await copyFile(sourceFileClient, destinationFileClient, progress, request);
                     } else {
                         await progress.mutate(() =>
-                            sourceFileClient.rename(destinationPath, {
-                                replaceIfExists: true,
-                                ignoreReadOnly: true,
-                            }),
+                            request((signal) =>
+                                sourceFileClient.rename(destinationPath, {
+                                    replaceIfExists: true,
+                                    ignoreReadOnly: true,
+                                    abortSignal: signal,
+                                }),
+                            ),
                         );
                     }
                 }
 
                 let deleted;
                 if (action === 'delete') {
-                    const response = await progress.mutate(() => sourceFileClient.deleteIfExists());
+                    const response = await progress.mutate(() =>
+                        request((signal) =>
+                            sourceFileClient.deleteIfExists({ abortSignal: signal }),
+                        ),
+                    );
                     deleted = response.succeeded === true;
                 }
 

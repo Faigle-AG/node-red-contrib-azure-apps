@@ -9,40 +9,43 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
+    const { GRAPH_ORIGIN } = safety;
 
-    async function getGraphCollection(url, token) {
-        var result = [];
+    // Graph's maximum page size for messages; msg can never request more (SEC-AZAI-03).
+    const MAX_LIMIT = 1000;
 
-        while (url) {
-            const response = await fetch(url, {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    Accept: 'application/json',
-                },
-            });
-
-            if (!response.ok) {
-                const errData = await response.text();
-                throw new Error(`Graph API error ${response.status}: ${errData}`);
-            }
-
-            const data = await response.json();
-
-            if (data.value) result = result.concat(data.value);
-            url = data['@odata.nextLink'];
+    function toLimit(value) {
+        const text = typeof value === 'string' ? value.trim() : value;
+        const number = Number(text);
+        if (
+            (typeof text !== 'number' && typeof text !== 'string') ||
+            text === '' ||
+            !Number.isSafeInteger(number) ||
+            number < 1 ||
+            number > MAX_LIMIT
+        ) {
+            throw safety.createError(
+                `Email Count must be an integer between 1 and ${MAX_LIMIT}`,
+                'INVALID_LIMIT',
+            );
         }
-
-        return result;
+        return number;
     }
 
+    // Folder discovery for the editor: pages, depth, folder count and time are bounded, and
+    // nextLink stays on Graph (SEC-AZAI-07).
     async function getMailFolders(userId, token) {
         var folderDetails = [];
         const encodedUserId = encodeURIComponent(userId);
+        const budget = safety.folderBudget();
 
-        async function getChildFolders(url, parentPath) {
-            const folders = await getGraphCollection(url, token);
+        async function getChildFolders(url, parentPath, depth) {
+            budget.depth(depth);
+            const folders = await safety.listGraphCollection(fetch, url, token, budget);
 
             for (const folder of folders) {
+                budget.folder();
                 const folderPath = parentPath
                     ? `${parentPath} / ${folder.displayName}`
                     : folder.displayName;
@@ -53,19 +56,26 @@ module.exports = function (RED) {
                     path: folderPath,
                 });
 
-                if (folder.childFolderCount > 0) {
+                const id = String(folder.id || '');
+                if (folder.childFolderCount > 0 && id && id !== '.' && id !== '..') {
                     await getChildFolders(
-                        `https://graph.microsoft.com/v1.0/users/${encodedUserId}/mailFolders/${encodeURIComponent(folder.id)}/childFolders?includeHiddenFolders=true&$top=100&$select=id,displayName,childFolderCount`,
+                        `${GRAPH_ORIGIN}/v1.0/users/${encodedUserId}/mailFolders/${encodeURIComponent(id)}/childFolders?includeHiddenFolders=true&$top=100&$select=id,displayName,childFolderCount`,
                         folderPath,
+                        depth + 1,
                     );
                 }
             }
         }
 
-        await getChildFolders(
-            `https://graph.microsoft.com/v1.0/users/${encodedUserId}/mailFolders?includeHiddenFolders=true&$top=100&$select=id,displayName,childFolderCount`,
-            '',
-        );
+        try {
+            await getChildFolders(
+                `${GRAPH_ORIGIN}/v1.0/users/${encodedUserId}/mailFolders?includeHiddenFolders=true&$top=100&$select=id,displayName,childFolderCount`,
+                '',
+                1,
+            );
+        } finally {
+            budget.clear();
+        }
 
         return folderDetails;
     }
@@ -91,10 +101,15 @@ module.exports = function (RED) {
                 }
 
                 const userId = String(configNode.userId || '').trim();
-                if (!userId) {
+                if (!userId || userId === '.' || userId === '..') {
                     return res.status(400).json({
                         message: 'User ID / Email is required in Azure Email Config',
                     });
+                }
+                try {
+                    safety.checkMailbox(configNode, userId);
+                } catch (err) {
+                    return res.status(400).json({ message: err.message });
                 }
 
                 const accessToken = await configNode.getToken(
@@ -124,6 +139,8 @@ module.exports = function (RED) {
         this.downloadAttachments = config.downloadAttachments;
         this.output = config.output;
         this.outputType = config.outputType;
+        this.timeoutMs = config.timeoutMs;
+        this.maxResponseSize = config.maxResponseSize;
 
         var node = this;
         extendNode(node);
@@ -147,6 +164,7 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
+            let request = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -199,6 +217,8 @@ module.exports = function (RED) {
                     err.code = 'INVALID_USER_ID';
                     throw err;
                 }
+                safety.rejectDotSegment(normalizedUserId, 'User ID / Email', 'INVALID_USER_ID');
+                safety.checkMailbox(node.configNode, normalizedUserId);
 
                 const normalizedFolderId = String(currentFolderId || '').trim();
                 if (!normalizedFolderId) {
@@ -206,6 +226,11 @@ module.exports = function (RED) {
                     err.code = 'INVALID_FOLDER_ID';
                     throw err;
                 }
+                // '..' would turn /mailFolders/../messages into every folder (SEC-AZAI-09).
+                safety.rejectDotSegment(normalizedFolderId, 'Mail Folder', 'INVALID_FOLDER_ID');
+                const limit = toLimit(currentLimit);
+                const timeoutMs = safety.toLimit(node.timeoutMs, 'Timeout', 120000, 1000);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 100);
 
                 node.status.processing('authenticating...');
 
@@ -216,24 +241,33 @@ module.exports = function (RED) {
 
                 node.status.processing('fetching emails...');
 
-                let url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(normalizedUserId)}/mailFolders/${encodeURIComponent(normalizedFolderId)}/messages?$top=${currentLimit}`;
+                // The query is built from a validated integer only, never from raw msg text.
+                const url = new URL(
+                    `${GRAPH_ORIGIN}/v1.0/users/${encodeURIComponent(normalizedUserId)}/mailFolders/${encodeURIComponent(normalizedFolderId)}/messages`,
+                );
+                url.searchParams.set('$top', String(limit));
+                if (currentDownloadAttachments) url.searchParams.set('$expand', 'attachments');
 
-                if (currentDownloadAttachments) url += '&$expand=attachments';
-
-                const response = await fetch(url, {
+                // The deadline stays armed until the body has been read (SEC-AZAI-11).
+                request = safety.deadline(controller.signal, timeoutMs, 'Graph request');
+                const readOptions = { maxBytes, signal: request.signal, label: 'Graph response' };
+                const response = await fetch(url.toString(), {
                     headers: {
                         Authorization: `Bearer ${accessToken}`,
                         Accept: 'application/json',
                     },
-                    signal: controller.signal,
+                    signal: request.signal,
+                    redirect: 'error',
                 });
 
                 if (!response.ok) {
-                    const errData = await response.text();
+                    const errData = await safety.readBody(response, readOptions);
                     throw new Error(`Graph API error ${response.status}: ${errData}`);
                 }
 
-                const data = await response.json();
+                const data = await safety.readBody(response, { ...readOptions, json: true });
+                request.clear();
+                request = null;
                 if (closing) return finishClosed();
 
                 var emailDetails = {
@@ -253,13 +287,20 @@ module.exports = function (RED) {
                 node.status.succeeded('finished processing', {
                     next: () => node.status.waiting('waiting for input'),
                 });
-            } catch (err) {
+            } catch (caught) {
+                const timedOut = request ? request.timedOut() : false;
                 if (closing) return finishClosed();
+                const err = timedOut
+                    ? safety.createError('Graph request timed out', 'REQUEST_TIMEOUT', {
+                          cause: caught,
+                      })
+                    : safety.normalizeFetchError(caught);
                 node.error(err);
                 node.status.failed(err.code || err.message || 'Azure Graph error');
                 if (done) done(err);
                 else node.error(err, msg);
             } finally {
+                if (request) request.clear();
                 pending.delete(controller);
             }
         });

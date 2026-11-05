@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     function createError(message, code, cause) {
         const err = new Error(message);
@@ -47,6 +48,7 @@ module.exports = function (RED) {
         ) {
             throw createError('Directory path cannot contain . or .. segments', 'INVALID_PATH');
         }
+        safety.assertValidNames(normalized, options.label || 'Directory path');
         return normalized;
     }
 
@@ -59,13 +61,16 @@ module.exports = function (RED) {
 
     // Creates each missing level of directoryPath. After close it stops between levels; `changed`
     // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress) {
+    async function ensureDirectory(shareClient, directoryPath, progress, request) {
         let client = shareClient.rootDirectoryClient;
         const segments = directoryPath.split('/');
         for (let index = 0; index < segments.length; index += 1) {
             if (index > 0) progress.boundary();
             client = client.getDirectoryClient(segments[index]);
-            const response = await progress.mutate(() => client.createIfNotExists());
+            const level = client;
+            const response = await progress.mutate(() =>
+                request((signal) => level.createIfNotExists({ abortSignal: signal })),
+            );
             if (response.succeeded) progress.changed = true;
         }
         return client;
@@ -111,35 +116,56 @@ module.exports = function (RED) {
 
     // Lists a directory for a multi-step action page by page. After close it stops before the next
     // item and before requesting another page; a page without a continuation token ends the
-    // listing.
-    async function* listForAction(directoryClient, progress) {
-        const pages = directoryClient.listFilesAndDirectories().byPage();
-        for (;;) {
-            const { value: page } = await pages.next();
-            for (const item of pageItems(page)) {
+    // listing. Each page request runs with the request deadline (SEC-AZST-08); close does not
+    // abort it.
+    async function* listForAction(directoryClient, progress, timeoutMs) {
+        const pages = safety.pagedListing(timeoutMs, null, (abortSignal) =>
+            directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
+        );
+        try {
+            for (;;) {
+                const { value: page } = await pages.next();
+                for (const item of pageItems(page)) {
+                    progress.boundary();
+                    yield item;
+                }
+                if (!page.continuationToken) return;
                 progress.boundary();
-                yield item;
             }
-            if (!page.continuationToken) return;
-            progress.boundary();
+        } finally {
+            pages.release();
         }
     }
 
-    async function deleteDirectoryRecursive(directoryClient, progress) {
-        for await (const item of listForAction(directoryClient, progress)) {
+    // `limits.maxDepth` bounds the levels below the deleted directory (SEC-AZST-06); a deeper
+    // subdirectory fails the delete with TOO_DEEP before it is listed.
+    async function deleteDirectoryRecursive(directoryClient, progress, request, limits, depth = 0) {
+        for await (const item of listForAction(directoryClient, progress, limits.timeoutMs)) {
             if (item.kind === 'directory') {
+                if (limits.maxDepth && depth + 1 > limits.maxDepth) {
+                    throw createError(
+                        `Recursive delete goes deeper than the maximum depth of ${limits.maxDepth} levels`,
+                        'TOO_DEEP',
+                    );
+                }
                 const child = directoryClient.getDirectoryClient(item.name);
-                await deleteDirectoryRecursive(child, progress);
+                await deleteDirectoryRecursive(child, progress, request, limits, depth + 1);
             } else {
                 const response = await progress.mutate(() =>
-                    directoryClient.getFileClient(item.name).deleteIfExists(),
+                    request((signal) =>
+                        directoryClient
+                            .getFileClient(item.name)
+                            .deleteIfExists({ abortSignal: signal }),
+                    ),
                 );
                 if (response.succeeded) progress.changed = true;
             }
         }
         // The directory itself is deleted as a separate step.
         progress.boundary();
-        const response = await progress.mutate(() => directoryClient.deleteIfExists());
+        const response = await progress.mutate(() =>
+            request((signal) => directoryClient.deleteIfExists({ abortSignal: signal })),
+        );
         if (response.succeeded) progress.changed = true;
         return response;
     }
@@ -172,6 +198,9 @@ module.exports = function (RED) {
         this.property = config.property || 'file.content';
         this.propertyType = config.propertyType || 'msg';
         this.recursive = config.recursive !== false;
+        this.baseDirectory = config.baseDirectory;
+        this.maxItems = config.maxItems;
+        this.maxDepth = config.maxDepth;
 
         const node = this;
         extendNode(node);
@@ -233,7 +262,26 @@ module.exports = function (RED) {
                     throw createError(`Unsupported target property type: ${node.propertyType}`);
                 }
 
-                const shareName = await node.getValidatedProperty(
+                // Limits and the base directory come only from the configuration (SEC-AZST-05/06).
+                const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
+                const limits = {
+                    maxItems: safety.parseLimit(
+                        node.maxItems,
+                        safety.DEFAULTS.maxListItems,
+                        'Max items',
+                    ),
+                    maxDepth: safety.parseLimit(
+                        node.maxDepth,
+                        safety.DEFAULTS.maxDepth,
+                        'Max depth',
+                    ),
+                    timeoutMs: safety.requestTimeoutMs(node.configNode),
+                };
+                // Every storage call runs with the request deadline (SEC-AZST-08); close aborts
+                // only the list action's page request.
+                const request = (call) => safety.withDeadline(limits.timeoutMs, null, call);
+
+                const shareNameRaw = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
                     msg,
@@ -270,9 +318,14 @@ module.exports = function (RED) {
 
                 // The node may have closed while the share and path were read.
                 if (closing) return finishClosed();
+                const shareName = safety.validateShareName(shareNameRaw);
                 const directoryPath = normalizeAzurePath(sourceRaw, {
                     required: action !== 'list',
                     label: 'Directory path',
+                });
+                // The base directory itself can be listed and created, but not deleted.
+                safety.assertInsideBase(directoryPath, baseDirectory, 'Directory path', {
+                    allowBase: action !== 'delete',
                 });
 
                 const serviceClient = node.configNode.getClient();
@@ -293,15 +346,24 @@ module.exports = function (RED) {
                 let outputData;
                 let statusText;
                 if (action === 'create') {
-                    if (recursive) await ensureDirectory(shareClient, directoryPath, progress);
-                    else await progress.mutate(() => directoryClient.create());
+                    if (recursive) {
+                        await ensureDirectory(shareClient, directoryPath, progress, request);
+                    } else {
+                        await progress.mutate(() =>
+                            request((signal) => directoryClient.create({ abortSignal: signal })),
+                        );
+                    }
                     msg.file = { ...msg.file, ...file };
                     outputData = true;
                     statusText = `Created ${file.base}`;
                 } else if (action === 'delete') {
                     const response = recursive
-                        ? await deleteDirectoryRecursive(directoryClient, progress)
-                        : await progress.mutate(() => directoryClient.deleteIfExists());
+                        ? await deleteDirectoryRecursive(directoryClient, progress, request, limits)
+                        : await progress.mutate(() =>
+                              request((signal) =>
+                                  directoryClient.deleteIfExists({ abortSignal: signal }),
+                              ),
+                          );
                     msg.file = { ...msg.file, ...file, deleted: response.succeeded === true };
                     outputData = true;
                     statusText = response.succeeded
@@ -310,28 +372,43 @@ module.exports = function (RED) {
                 } else {
                     const contents = [];
                     // Page by page, so that close stops before another page is requested; close
-                    // also aborts the page request in flight.
-                    const pages = directoryClient
-                        .listFilesAndDirectories({ abortSignal: controller.signal })
-                        .byPage();
-                    for (;;) {
-                        const { value: page } = await pages.next();
-                        for (const item of pageItems(page)) {
-                            const itemPath = directoryPath
-                                ? `${directoryPath}/${item.name}`
-                                : item.name;
-                            const parsedItem = path.posix.parse(itemPath);
-                            contents.push({
-                                filetype: item.kind,
-                                path: itemPath,
-                                dir: parsedItem.dir,
-                                name: parsedItem.name,
-                                base: parsedItem.base,
-                                ext: parsedItem.ext,
-                            });
+                    // also aborts the page request in flight. Each page request has its own
+                    // deadline (SEC-AZST-08). More than Max items entries fail the list with
+                    // TOO_MANY_ITEMS before another page is requested (SEC-AZST-06).
+                    const pages = safety.pagedListing(
+                        limits.timeoutMs,
+                        controller.signal,
+                        (abortSignal) =>
+                            directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
+                    );
+                    try {
+                        for (;;) {
+                            const { value: page } = await pages.next();
+                            for (const item of pageItems(page)) {
+                                if (limits.maxItems && contents.length >= limits.maxItems) {
+                                    throw createError(
+                                        `Directory has more than the maximum of ${limits.maxItems} items`,
+                                        'TOO_MANY_ITEMS',
+                                    );
+                                }
+                                const itemPath = directoryPath
+                                    ? `${directoryPath}/${item.name}`
+                                    : item.name;
+                                const parsedItem = path.posix.parse(itemPath);
+                                contents.push({
+                                    filetype: item.kind,
+                                    path: itemPath,
+                                    dir: parsedItem.dir,
+                                    name: parsedItem.name,
+                                    base: parsedItem.base,
+                                    ext: parsedItem.ext,
+                                });
+                            }
+                            if (!page.continuationToken) break;
+                            if (closing) return finishClosed();
                         }
-                        if (!page.continuationToken) break;
-                        if (closing) return finishClosed();
+                    } finally {
+                        pages.release();
                     }
                     outputData = { ...msg.file, ...file, contents };
                     statusText = `Listed ${contents.length} items`;

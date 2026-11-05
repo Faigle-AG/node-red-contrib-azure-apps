@@ -9,13 +9,53 @@ const TYPES = {
     output: ['msg', 'flow', 'global'],
 };
 
+// The Azure AI Search indexing payload limit per request.
+const MAX_BATCH_BYTES = 16 * 1024 * 1024;
+const ENVELOPE_BYTES = Buffer.byteLength(JSON.stringify({ value: [] }), 'utf8');
+
+// Splits the documents into batches of at most batchSize documents and maxBytes of JSON. Each
+// document is serialized once to measure it, and a running byte total per batch replaces
+// re-serializing every candidate batch (SEC-AZAI-04). The total equals the size of
+// JSON.stringify({ value: batch }): the envelope plus the documents plus one comma between
+// neighbours.
+function buildBatches(documents, batchSize, maxBytes = MAX_BATCH_BYTES) {
+    const batches = [];
+    let current = [];
+    let currentBytes = ENVELOPE_BYTES;
+
+    for (const document of documents) {
+        const documentBytes = Buffer.byteLength(JSON.stringify(document), 'utf8');
+        if (ENVELOPE_BYTES + documentBytes > maxBytes) {
+            throw new Error(
+                'A single document exceeds the Azure AI Search 16 MB indexing payload limit',
+            );
+        }
+
+        const addedBytes = documentBytes + (current.length > 0 ? 1 : 0);
+        if (
+            current.length > 0 &&
+            (current.length >= batchSize || currentBytes + addedBytes > maxBytes)
+        ) {
+            batches.push(current);
+            current = [document];
+            currentBytes = ENVELOPE_BYTES + documentBytes;
+        } else {
+            current.push(document);
+            currentBytes += addedBytes;
+        }
+    }
+
+    if (current.length > 0) batches.push(current);
+    return batches;
+}
+
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
     const API_VERSION = '2026-04-01';
     const MAX_BATCH_DOCUMENTS = 1000;
-    const MAX_BATCH_BYTES = 16 * 1024 * 1024;
     const VALID_ACTIONS = new Set(['upload', 'merge', 'mergeOrUpload', 'delete']);
 
     function normalizeEndpoint(value) {
@@ -33,6 +73,7 @@ module.exports = function (RED) {
         if (endpoint.protocol !== 'https:') {
             throw new Error('Azure AI Search endpoint must use HTTPS');
         }
+        safety.rejectUserInfo(endpoint, 'Azure AI Search endpoint');
 
         endpoint.search = '';
         endpoint.hash = '';
@@ -120,40 +161,8 @@ module.exports = function (RED) {
         });
     }
 
-    function buildBatches(documents, batchSize) {
-        const batches = [];
-        let current = [];
-
-        function payloadSize(items) {
-            return Buffer.byteLength(JSON.stringify({ value: items }), 'utf8');
-        }
-
-        for (const document of documents) {
-            const singleSize = payloadSize([document]);
-            if (singleSize > MAX_BATCH_BYTES) {
-                throw new Error(
-                    'A single document exceeds the Azure AI Search 16 MB indexing payload limit',
-                );
-            }
-
-            const candidate = [...current, document];
-            if (
-                current.length > 0 &&
-                (candidate.length > batchSize || payloadSize(candidate) > MAX_BATCH_BYTES)
-            ) {
-                batches.push(current);
-                current = [document];
-            } else {
-                current = candidate;
-            }
-        }
-
-        if (current.length > 0) batches.push(current);
-        return batches;
-    }
-
-    async function readResponseBody(response) {
-        const text = await response.text();
+    async function readResponseBody(response, options) {
+        const text = await safety.readBody(response, options);
         if (!text) return {};
 
         try {
@@ -208,6 +217,9 @@ module.exports = function (RED) {
         this.action = config.action || 'mergeOrUpload';
         this.batchSize = config.batchSize === '' ? 500 : config.batchSize;
         this.timeoutMs = config.timeoutMs === '' ? 30000 : config.timeoutMs;
+        this.maxResponseSize = config.maxResponseSize;
+        this.allowedHosts = config.allowedHosts || '';
+        this.allowedHostsOnly = config.allowedHostsOnly === true;
         this.failOnDocumentError = config.failOnDocumentError !== false;
         this.output =
             typeof config.output === 'string' && config.output.trim()
@@ -237,8 +249,9 @@ module.exports = function (RED) {
         });
 
         node.on('input', async function (msg, send, done) {
-            // The controller of this input's batch in flight, if any.
+            // The controller and deadline of this input's batch in flight, if any.
             let batchController = null;
+            let batchDeadline = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -287,7 +300,14 @@ module.exports = function (RED) {
                 if (closing) return finishClosed();
 
                 const endpoint = normalizeEndpoint(endpointValue);
-                const indexName = String(indexNameValue).trim();
+                // An endpoint from runtime data must name an allowed host (SEC-AZAI-01).
+                safety.checkEndpointHost(new URL(endpoint), node.endpointType, {
+                    service: 'search',
+                    allowedHosts: node.allowedHosts,
+                    allowedHostsOnly: node.allowedHostsOnly,
+                });
+                const indexName = safety.toIndexName(indexNameValue);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 16);
                 const batchSize = toInteger(node.batchSize, 'Batch size', 1, MAX_BATCH_DOCUMENTS);
                 const timeoutMs = toInteger(node.timeoutMs, 'Timeout', 1000);
                 const documents = applyActions(normalizeDocuments(documentsValue), node.action);
@@ -330,21 +350,24 @@ module.exports = function (RED) {
                     const controller = new AbortController();
                     batchController = controller;
                     pending.add(controller);
-                    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-                    let response;
+                    // The deadline stays armed until the response body has been read.
+                    batchDeadline = safety.deadline(controller.signal, timeoutMs);
 
-                    try {
-                        response = await fetch(targetUrl, {
-                            method: 'POST',
-                            headers,
-                            body: JSON.stringify({ value: batch }),
-                            signal: controller.signal,
-                        });
-                    } finally {
-                        clearTimeout(timeout);
-                    }
+                    const response = await fetch(targetUrl, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ value: batch }),
+                        signal: batchDeadline.signal,
+                        redirect: 'error',
+                    });
 
-                    const responseBody = await readResponseBody(response);
+                    const responseBody = await readResponseBody(response, {
+                        maxBytes,
+                        signal: batchDeadline.signal,
+                        label: 'Azure AI Search response',
+                    });
+                    batchDeadline.clear();
+                    batchDeadline = null;
                     pending.delete(controller);
                     batchController = null;
                     // After close no further batch is sent and no output written.
@@ -402,17 +425,20 @@ module.exports = function (RED) {
                         next: () => node.status.waiting('waiting for input'),
                     });
                 }
-            } catch (err) {
+            } catch (caught) {
+                const timedOut = batchDeadline ? batchDeadline.timedOut() : false;
+                if (batchDeadline) batchDeadline.clear();
                 if (closing) return finishClosed();
-                const message =
-                    err && err.name === 'AbortError'
-                        ? 'Azure AI Search indexing request timed out'
-                        : err.code || err.message || 'Azure AI Search indexing error';
+                const err = safety.normalizeFetchError(caught);
+                const isTimeout = timedOut || (err && err.name === 'AbortError');
+                const message = isTimeout
+                    ? 'Azure AI Search indexing request timed out'
+                    : err.code || err.message || 'Azure AI Search indexing error';
 
                 node.status.failed(message);
 
                 let herror = err;
-                if (err && err.name === 'AbortError') {
+                if (isTimeout) {
                     const timeoutError = new Error('Azure AI Search indexing request timed out');
                     timeoutError.name = 'AzureAiSearchTimeoutError';
                     timeoutError.code = 'REQUEST_TIMEOUT';
@@ -432,3 +458,4 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
+module.exports.buildBatches = buildBatches;

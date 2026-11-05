@@ -12,6 +12,7 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
 
     function AzureEmailWriteNode(config) {
         RED.nodes.createNode(this, config);
@@ -26,6 +27,8 @@ module.exports = function (RED) {
         this.bodyType = config.bodyType || 'msg';
         this.attachments = config.attachments;
         this.attachmentsType = config.attachmentsType || 'msg';
+        this.timeoutMs = config.timeoutMs;
+        this.maxResponseSize = config.maxResponseSize;
 
         var node = this;
         extendNode(node);
@@ -50,6 +53,7 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
+            let request = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -97,6 +101,10 @@ module.exports = function (RED) {
                     error.code = 'INVALID_USER_ID';
                     throw error;
                 }
+                safety.rejectDotSegment(currentUserId, 'User ID / Email', 'INVALID_USER_ID');
+                safety.checkMailbox(node.configNode, currentUserId);
+                const timeoutMs = safety.toLimit(node.timeoutMs, 'Timeout', 120000, 1000);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 16);
 
                 const toRaw = node.dynamic
                     ? (msg.email && msg.email.to) || ''
@@ -200,8 +208,10 @@ module.exports = function (RED) {
                     saveToSentItems: 'true',
                 };
 
-                const url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(currentUserId)}/sendMail`;
+                const url = `${safety.GRAPH_ORIGIN}/v1.0/users/${encodeURIComponent(currentUserId)}/sendMail`;
 
+                // The deadline stays armed until an error body has been read (SEC-AZAI-11).
+                request = safety.deadline(controller.signal, timeoutMs, 'Graph request');
                 const response = await fetch(url, {
                     method: 'POST',
                     headers: {
@@ -209,13 +219,20 @@ module.exports = function (RED) {
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify(payload),
-                    signal: controller.signal,
+                    signal: request.signal,
+                    redirect: 'error',
                 });
 
                 if (!response.ok) {
-                    const errData = await response.text();
+                    const errData = await safety.readBody(response, {
+                        maxBytes,
+                        signal: request.signal,
+                        label: 'Graph response',
+                    });
                     throw new Error(`Graph API error ${response.status}: ${errData}`);
                 }
+                request.clear();
+                request = null;
                 if (closing) return finishClosed();
 
                 var emailDetails = {
@@ -231,12 +248,19 @@ module.exports = function (RED) {
                 send(msg);
 
                 if (done) done();
-            } catch (err) {
+            } catch (caught) {
+                const timedOut = request ? request.timedOut() : false;
                 if (closing) return finishClosed();
+                const err = timedOut
+                    ? safety.createError('Graph request timed out', 'REQUEST_TIMEOUT', {
+                          cause: caught,
+                      })
+                    : safety.normalizeFetchError(caught);
                 node.status.failed(err.code || err.message || 'Azure Graph error');
                 if (done) done(err);
                 else node.error(err, msg);
             } finally {
+                if (request) request.clear();
                 pending.delete(controller);
             }
         });

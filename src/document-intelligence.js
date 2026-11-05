@@ -7,8 +7,48 @@ const TYPES = {
     output: ['msg', 'flow', 'global'],
 };
 
+// Defaults of the request and polling bounds (SEC-AZAI-02); 0 in the editor means no limit.
+const LIMITS = { timeoutMs: 120000, analysisTimeoutMs: 600000, maxPolls: 600 };
+
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
+
+    // Poll pacing: the service's Retry-After when it sends one, else 2 s, kept within 1-60 s.
+    const DEFAULT_POLL_MS = 2000;
+    const MIN_POLL_MS = 1000;
+    const MAX_POLL_MS = 60000;
+    // Only these statuses mean "still working"; every other status ends the analysis.
+    const RUNNING_STATUSES = new Set(['notStarted', 'running']);
+
+    function pollDelay(response) {
+        const suggested = safety.retryAfterMs(response);
+        if (suggested === undefined) return DEFAULT_POLL_MS;
+        return Math.min(MAX_POLL_MS, Math.max(MIN_POLL_MS, suggested));
+    }
+
+    // Document Intelligence requires https, like the Search and Foundry nodes (SEC-AZAI-08).
+    function normalizeEndpoint(value) {
+        let endpoint;
+        try {
+            endpoint = new URL(String(value).trim());
+        } catch {
+            throw safety.createError(
+                'Document Intelligence endpoint must be a valid HTTPS URL',
+                'INVALID_ENDPOINT',
+            );
+        }
+        if (endpoint.protocol !== 'https:') {
+            throw safety.createError(
+                'Document Intelligence endpoint must use HTTPS',
+                'INVALID_ENDPOINT',
+            );
+        }
+        safety.rejectUserInfo(endpoint, 'Document Intelligence endpoint');
+        endpoint.search = '';
+        endpoint.hash = '';
+        return endpoint;
+    }
 
     // Resolves after ms, or rejects as soon as the signal aborts (on close).
     function wait(ms, signal) {
@@ -46,6 +86,12 @@ module.exports = function (RED) {
         this.outputOptions = config.outputOptions;
         this.output = config.output;
         this.outputType = config.outputType || 'msg';
+        this.timeoutMs = config.timeoutMs;
+        this.analysisTimeoutMs = config.analysisTimeoutMs;
+        this.maxPolls = config.maxPolls;
+        this.maxResponseSize = config.maxResponseSize;
+        this.allowedHosts = config.allowedHosts || '';
+        this.allowedHostsOnly = config.allowedHostsOnly === true;
 
         var node = this;
         extendNode(node);
@@ -69,6 +115,9 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
+            // The overall analysis deadline and the deadline of the request in flight.
+            let analysis = null;
+            let request = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -144,6 +193,29 @@ module.exports = function (RED) {
                 if (!modelRaw) throw new Error('Model ID is missing');
                 if (!docRaw) throw new Error('Document Data is missing');
 
+                // Endpoint checks come before the token request: https only, and an endpoint from
+                // runtime data must name an allowed host (SEC-AZAI-01, SEC-AZAI-08).
+                const endpointUrl = normalizeEndpoint(endpointRaw);
+                safety.checkEndpointHost(endpointUrl, node.endpointType, {
+                    service: 'documentIntelligence',
+                    allowedHosts: node.allowedHosts,
+                    allowedHostsOnly: node.allowedHostsOnly,
+                });
+                const requestTimeoutMs = safety.toLimit(
+                    node.timeoutMs,
+                    'Request timeout',
+                    LIMITS.timeoutMs,
+                    1000,
+                );
+                const analysisTimeoutMs = safety.toLimit(
+                    node.analysisTimeoutMs,
+                    'Analysis timeout',
+                    LIMITS.analysisTimeoutMs,
+                    1000,
+                );
+                const maxPolls = safety.toLimit(node.maxPolls, 'Max polls', LIMITS.maxPolls, 1);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 100);
+
                 node.status.processing('authenticating...');
 
                 const authHeaders =
@@ -182,8 +254,8 @@ module.exports = function (RED) {
                     throw new Error('Invalid or unrecognized document input format');
                 }
 
-                const baseUrl = String(endpointRaw || '')
-                    .trim()
+                const baseUrl = endpointUrl
+                    .toString()
                     .replace(/\/+$/, '')
                     .replace(/\/(formrecognizer|documentintelligence)$/i, '');
 
@@ -238,6 +310,20 @@ module.exports = function (RED) {
                     if (outStr.trim() !== '') targetUrl.searchParams.set('output', outStr.trim());
                 }
 
+                // The analysis deadline covers the submit, every poll and every wait; each
+                // request also has its own deadline, armed until its body has been read.
+                analysis = safety.deadline(
+                    controller.signal,
+                    analysisTimeoutMs,
+                    'Document analysis',
+                );
+                const readOptions = (signal) => ({
+                    maxBytes,
+                    signal,
+                    label: 'Document Intelligence response',
+                });
+
+                request = safety.deadline(analysis.signal, requestTimeoutMs);
                 const initialResponse = await fetch(targetUrl.toString(), {
                     method: 'POST',
                     headers: {
@@ -245,50 +331,94 @@ module.exports = function (RED) {
                         'Content-Type': contentType,
                     },
                     body: body,
-                    signal: controller.signal,
+                    signal: request.signal,
+                    redirect: 'error',
                 });
 
                 if (!initialResponse.ok) {
-                    const errData = await initialResponse.text();
+                    const errData = await safety.readBody(
+                        initialResponse,
+                        readOptions(request.signal),
+                    );
                     throw new Error(`Analyze API error ${initialResponse.status}: ${errData}`);
                 }
+                request.clear();
+                request = null;
                 if (closing) return finishClosed();
 
-                const operationLocation = initialResponse.headers.get('Operation-Location');
-                if (!operationLocation) {
+                // The poll URL comes from the response; credentials go only to the endpoint's
+                // own origin over https (SEC-AZAI-05).
+                const operationHeader = initialResponse.headers.get('Operation-Location');
+                if (!operationHeader) {
                     throw new Error('Did not receive Operation-Location header from Azure');
                 }
+                const operationLocation = safety.requireOrigin(
+                    operationHeader,
+                    endpointUrl.origin,
+                    'Operation-Location',
+                    'INVALID_OPERATION_LOCATION',
+                );
 
                 node.status.processing('analyzing...');
 
                 let resultData = null;
-                let isCompleted = false;
+                let delay = pollDelay(initialResponse);
+                let polls = 0;
 
-                while (!isCompleted) {
-                    await wait(2000, controller.signal);
+                for (;;) {
+                    await wait(delay, analysis.signal);
                     // Close normally ends the wait early; if its abort failed, stop here instead.
                     if (closing) return finishClosed();
 
+                    polls += 1;
+                    request = safety.deadline(analysis.signal, requestTimeoutMs);
                     const pollResponse = await fetch(operationLocation, {
                         method: 'GET',
                         headers: authHeaders,
-                        signal: controller.signal,
+                        signal: request.signal,
+                        redirect: 'error',
                     });
 
                     if (!pollResponse.ok) {
-                        const errData = await pollResponse.text();
+                        const errData = await safety.readBody(
+                            pollResponse,
+                            readOptions(request.signal),
+                        );
                         throw new Error(`Polling API error ${pollResponse.status}: ${errData}`);
                     }
 
-                    resultData = await pollResponse.json();
+                    resultData = await safety.readBody(pollResponse, {
+                        ...readOptions(request.signal),
+                        json: true,
+                    });
+                    request.clear();
+                    request = null;
                     if (closing) return finishClosed();
 
-                    if (resultData.status === 'succeeded') isCompleted = true;
-                    else if (resultData.status === 'failed')
-                        throw new Error(
+                    const status = resultData && resultData.status;
+                    if (status === 'succeeded') break;
+                    if (status === 'failed') {
+                        throw safety.createError(
                             `Document analysis failed: ${JSON.stringify(resultData.error)}`,
+                            'ANALYSIS_FAILED',
                         );
+                    }
+                    if (!RUNNING_STATUSES.has(status)) {
+                        // canceled, a missing or an unknown status: never poll on (SEC-AZAI-02).
+                        throw safety.createError(
+                            `Document analysis ended with status '${String(status).slice(0, 64)}'`,
+                            'ANALYSIS_NOT_COMPLETED',
+                        );
+                    }
+                    if (maxPolls && polls >= maxPolls) {
+                        throw safety.createError(
+                            `Document analysis did not complete within ${maxPolls} polls`,
+                            'POLL_LIMIT_EXCEEDED',
+                        );
+                    }
+                    delay = pollDelay(pollResponse);
                 }
+                analysis.clear();
 
                 var docDetails = {
                     action: 'analyze',
@@ -304,12 +434,30 @@ module.exports = function (RED) {
                 send(msg);
 
                 if (done) done();
-            } catch (err) {
+            } catch (caught) {
+                const analysisTimedOut = analysis ? analysis.timedOut() : false;
+                const requestTimedOut = request ? request.timedOut() : false;
                 if (closing) return finishClosed();
+                let err = safety.normalizeFetchError(caught);
+                if (analysisTimedOut) {
+                    err = safety.createError(
+                        'Document analysis did not complete within the analysis timeout',
+                        'ANALYSIS_TIMEOUT',
+                        { cause: caught },
+                    );
+                } else if (requestTimedOut) {
+                    err = safety.createError(
+                        'Document Intelligence request timed out',
+                        'REQUEST_TIMEOUT',
+                        { cause: caught },
+                    );
+                }
                 node.status.failed(err.code || err.message || 'Azure API error');
                 if (done) done(err);
                 else node.error(err, msg);
             } finally {
+                if (request) request.clear();
+                if (analysis) analysis.clear();
                 pending.delete(controller);
             }
         });
@@ -319,3 +467,4 @@ module.exports = function (RED) {
 };
 
 module.exports.TYPES = TYPES;
+module.exports.LIMITS = LIMITS;

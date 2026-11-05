@@ -1,7 +1,12 @@
 'use strict';
 
+// The Entra ID credential sources the editor offers. `default` is DefaultAzureCredential with its
+// full chain (environment, workload identity, managed identity, then developer tools); the others
+// pin one credential type (SEC-AZST-07).
+const CREDENTIAL_TYPES = ['default', 'managedIdentity', 'workloadIdentity', 'environment'];
+
 module.exports = function (RED) {
-    const { DefaultAzureCredential } = require('@azure/identity');
+    const identity = require('@azure/identity');
 
     function createError(message, code, cause) {
         const err = new Error(message);
@@ -16,9 +21,33 @@ module.exports = function (RED) {
         this.name = config.name;
         this.authType = config.authType || 'entra';
         this.accountName = config.accountName;
+        this.credentialType = config.credentialType || 'default';
+        this.managedIdentityClientId = String(config.managedIdentityClientId || '').trim();
 
         const node = this;
         let credential = null;
+
+        function createCredential() {
+            switch (node.credentialType) {
+                case 'default':
+                    return new identity.DefaultAzureCredential();
+                case 'managedIdentity':
+                    return node.managedIdentityClientId
+                        ? new identity.ManagedIdentityCredential({
+                              clientId: node.managedIdentityClientId,
+                          })
+                        : new identity.ManagedIdentityCredential();
+                case 'workloadIdentity':
+                    return new identity.WorkloadIdentityCredential();
+                case 'environment':
+                    return new identity.EnvironmentCredential();
+                default:
+                    throw createError(
+                        `Credential type '${node.credentialType}' is not supported`,
+                        'INVALID_CONFIGURATION',
+                    );
+            }
+        }
 
         node.getCredential = function () {
             if (node.authType !== 'entra') {
@@ -28,7 +57,7 @@ module.exports = function (RED) {
                 );
             }
 
-            if (!credential) credential = new DefaultAzureCredential();
+            if (!credential) credential = createCredential();
             return credential;
         };
 
@@ -128,3 +157,5 @@ module.exports = function (RED) {
         },
     });
 };
+
+module.exports.CREDENTIAL_TYPES = CREDENTIAL_TYPES;

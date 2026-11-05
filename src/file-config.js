@@ -8,6 +8,7 @@ const TYPES = {
 
 module.exports = function (RED) {
     const { ShareServiceClient, StorageSharedKeyCredential } = require('@azure/storage-file-share');
+    const { DEFAULTS, parseLimit } = require('./lib/storage-safety');
 
     function createError(message, code, cause) {
         const err = new Error(message);
@@ -38,6 +39,15 @@ module.exports = function (RED) {
         if (url.protocol !== 'https:') {
             throw createError('File service URL must use HTTPS', 'INVALID_SERVICE_URL');
         }
+        // A SAS or other credential belongs in the authentication credentials, never in the
+        // service URL, which is saved in the flow (SEC-AZST-07).
+        if (url.search || url.username || url.password) {
+            throw createError(
+                'File service URL must not contain a query string or user info; enter a SAS ' +
+                    'token as the SAS Token credential of the authentication configuration',
+                'INVALID_SERVICE_URL',
+            );
+        }
 
         url.hash = '';
         url.pathname = url.pathname.replace(/\/+$/, '');
@@ -50,6 +60,41 @@ module.exports = function (RED) {
             return hostname.split('.')[0] || '';
         } catch {
             return '';
+        }
+    }
+
+    // A connection string's file endpoint must use HTTPS (SEC-AZST-04). Every FileEndpoint and
+    // DefaultEndpointsProtocol entry is checked before a client exists, the way the SDK reads them
+    // (an entry that starts with the key); the client's URL is checked again after creation.
+    function assertHttpsConnectionString(connectionString) {
+        for (const element of String(connectionString).split(';')) {
+            const entry = element.trim();
+            const value = entry.slice(entry.indexOf('=') + 1).trim();
+            const insecure =
+                (entry.startsWith('FileEndpoint') && !/^https:\/\//i.test(value)) ||
+                (entry.startsWith('DefaultEndpointsProtocol') && value.toLowerCase() !== 'https');
+            if (insecure) {
+                throw createError(
+                    'The connection string must use an HTTPS file endpoint',
+                    'INVALID_SERVICE_URL',
+                );
+            }
+        }
+    }
+
+    function assertHttpsClient(client) {
+        if (!client || typeof client.url !== 'string') return;
+        let protocol;
+        try {
+            protocol = new URL(client.url).protocol;
+        } catch {
+            protocol = '';
+        }
+        if (protocol !== 'https:') {
+            throw createError(
+                'The connection string must use an HTTPS file endpoint',
+                'INVALID_SERVICE_URL',
+            );
         }
     }
 
@@ -73,9 +118,16 @@ module.exports = function (RED) {
         this.authNode = RED.nodes.getNode(config.auth);
         this.serviceUrl = config.serviceUrl;
         this.serviceUrlType = config.serviceUrlType || 'str';
+        this.timeoutMs = config.timeoutMs;
 
         const node = this;
         let fileServiceClient = null;
+
+        // The longest a single storage request (one SDK call, retries included) may take; the
+        // worker nodes abort it then and fail with TIMEOUT (SEC-AZST-08). 0 = no limit.
+        node.getRequestTimeoutMs = function () {
+            return parseLimit(node.timeoutMs, DEFAULTS.timeoutMs, 'Request timeout');
+        };
 
         node.getClient = function () {
             if (fileServiceClient) return fileServiceClient;
@@ -92,10 +144,14 @@ module.exports = function (RED) {
             };
 
             if (node.authNode.authType === 'connectionString') {
-                fileServiceClient = ShareServiceClient.fromConnectionString(
-                    node.authNode.getConnectionString(),
+                const connectionString = node.authNode.getConnectionString();
+                assertHttpsConnectionString(connectionString);
+                const client = ShareServiceClient.fromConnectionString(
+                    connectionString,
                     clientOptions,
                 );
+                assertHttpsClient(client);
+                fileServiceClient = client;
                 return fileServiceClient;
             }
 

@@ -11,6 +11,7 @@ const TYPES = {
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
     const API_VERSION = '2026-04-01';
@@ -31,6 +32,7 @@ module.exports = function (RED) {
         if (endpoint.protocol !== 'https:') {
             throw new Error('Azure AI Search endpoint must use HTTPS');
         }
+        safety.rejectUserInfo(endpoint, 'Azure AI Search endpoint');
 
         endpoint.search = '';
         endpoint.hash = '';
@@ -88,8 +90,8 @@ module.exports = function (RED) {
         return number;
     }
 
-    async function readResponseBody(response) {
-        const text = await response.text();
+    async function readResponseBody(response, options) {
+        const text = await safety.readBody(response, options);
         if (!text) return {};
 
         try {
@@ -163,6 +165,9 @@ module.exports = function (RED) {
         this.definitionType = config.definitionType || 'msg';
         this.allowIndexDowntime = config.allowIndexDowntime === true;
         this.timeoutMs = config.timeoutMs === '' ? 30000 : config.timeoutMs;
+        this.maxResponseSize = config.maxResponseSize;
+        this.allowedHosts = config.allowedHosts || '';
+        this.allowedHostsOnly = config.allowedHostsOnly === true;
         this.output =
             typeof config.output === 'string' && config.output.trim()
                 ? config.output.trim()
@@ -192,7 +197,7 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
-            let timeout;
+            let timeout = null;
             const finishClosed = () => {
                 if (done) done();
             };
@@ -243,8 +248,15 @@ module.exports = function (RED) {
                 );
 
                 const endpoint = normalizeEndpoint(endpointValue);
-                const indexName = String(indexNameValue).trim();
+                // An endpoint from runtime data must name an allowed host (SEC-AZAI-01).
+                safety.checkEndpointHost(new URL(endpoint), node.endpointType, {
+                    service: 'search',
+                    allowedHosts: node.allowedHosts,
+                    allowedHostsOnly: node.allowedHostsOnly,
+                });
+                const indexName = safety.toIndexName(indexNameValue);
                 const timeoutMs = toTimeout(node.timeoutMs);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 16);
                 let requestBody;
 
                 if (node.operation === 'createOrUpdate') {
@@ -284,20 +296,25 @@ module.exports = function (RED) {
                     );
                 }
 
-                timeout = setTimeout(() => controller.abort(), timeoutMs);
+                // The deadline stays armed until the response body has been read (SEC-AZAI-11).
+                timeout = safety.deadline(controller.signal, timeoutMs);
 
                 const requestOptions = {
                     method,
                     headers,
-                    signal: controller.signal,
+                    signal: timeout.signal,
+                    redirect: 'error',
                 };
                 if (requestBody) requestOptions.body = JSON.stringify(requestBody);
 
                 const response = await fetch(targetUrl, requestOptions);
-                clearTimeout(timeout);
+                const responseBody = await readResponseBody(response, {
+                    maxBytes,
+                    signal: timeout.signal,
+                    label: 'Azure AI Search response',
+                });
+                timeout.clear();
                 timeout = null;
-
-                const responseBody = await readResponseBody(response);
                 if (closing) return finishClosed();
                 if (!response.ok) throw createHttpError(response, responseBody);
 
@@ -341,11 +358,12 @@ module.exports = function (RED) {
                     next: () => node.status.waiting('waiting for input'),
                 });
             } catch (err) {
-                if (timeout) clearTimeout(timeout);
+                const timedOut = timeout ? timeout.timedOut() : false;
+                if (timeout) timeout.clear();
                 if (closing) return finishClosed();
 
-                let normalized = err;
-                if (err && err.name === 'AbortError') {
+                let normalized = safety.normalizeFetchError(err);
+                if (timedOut || (err && err.name === 'AbortError')) {
                     normalized = new Error('Azure AI Search index request timed out');
                     normalized.name = 'AzureAiSearchIndexTimeoutError';
                     normalized.code = 'REQUEST_TIMEOUT';

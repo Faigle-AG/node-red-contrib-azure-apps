@@ -17,3 +17,5 @@ Deploy and use the manual Injects. Creation/indexing/deletion requires write per
 The schema explicitly marks queried text/identifier fields searchable. Search indexing is asynchronous: an upload acknowledgement is not a guarantee that an immediate query sees the documents. Retry the manual query after a short wait rather than assuming deterministic latency.
 
 Delete only the disposable index when finished. Tests mock HTTP and assert schema/request/wiring contracts; real service acceptance, permissions and indexing latency require a live-service check.
+
+In 05 the endpoint comes from the message. The node sends its API key to that endpoint, so an endpoint from msg, flow, global or JSONata is accepted only on Azure AI Search hosts (`*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn`) or on hosts listed under **Allowed Hosts** on the node. Options from msg cannot widen the query: the msg `filter` is combined with the node Filter as `(<node>) and (<msg>)` and must be one closed group, and the msg `top` cannot exceed the node Top. Other msg options, such as `select` or `queryType`, override the node fields.

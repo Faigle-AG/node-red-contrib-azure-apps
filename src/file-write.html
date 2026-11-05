@@ -59,6 +59,24 @@
             },
             dataType: { value: 'msg' },
             createDir: { value: true },
+            baseDirectory: {
+                value: '',
+                validate: function (v) {
+                    // Mirrors the runtime: no . or .. segments and no character Azure Files
+                    // does not allow in names.
+                    var segments = String(v || '')
+                        .trim()
+                        .replace(/\\/g, '/')
+                        .split('/');
+                    return segments.every(function (segment) {
+                        if (segment === '.' || segment === '..') return false;
+                        return !segment.split('').some(function (c) {
+                            var code = c.charCodeAt(0);
+                            return code < 32 || code === 127 || '"\\:|<>*?'.indexOf(c) !== -1;
+                        });
+                    });
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -190,6 +208,26 @@
                 </label>
             </div>
         </fieldset>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Security</legend>
+
+            <div class="form-row">
+                <label for="node-input-baseDirectory">
+                    <i class="fa fa-folder-o"></i>
+                    Base directory
+                </label>
+                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+            </div>
+
+            <div class="form-row form-help-row">
+                <label></label>
+                <div class="form-help">
+                    Warning: with Load from msg.file or a msg-typed path, the message can overwrite
+                    or append to any file in the share. Set a base directory to confine it.
+                </div>
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -207,6 +245,12 @@ Writes or appends data to a file in an Azure Storage file share.
 - **Destination Path**: file path inside the share.
 - **Data**: Buffer, ArrayBuffer, typed array, string, primitive, or object. Objects are JSON-stringified.
 - **Create target directory**: creates missing parent directories before writing.
+
+### Security
+
+- **Base directory**: optional share path. When set, the target path must lie below it (compared exactly, case-sensitive); other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
+
+**Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses what is written: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 
 ### Dynamic input
 
@@ -227,7 +271,8 @@ The node preserves the input message and merges Azure file path metadata into `m
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING` (dynamic mode without `msg.file`), `INVALID_ACTION`, `TARGET_PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING` (dynamic mode without `msg.file`), `INVALID_ACTION`, `TARGET_PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
+- `TIMEOUT`: a request took longer than the connection's request timeout.
 - `DATA_MISSING`: `msg.file.data` is undefined in dynamic mode, or the configured `msg` data path has a missing parent.
 - Azure SDK codes such as `ParentNotFound` when the folder is missing and directory creation is off.
 </script>

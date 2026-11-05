@@ -12,6 +12,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     function createError(message, code, cause) {
         const err = new Error(message);
@@ -36,6 +37,7 @@ module.exports = function (RED) {
         if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
             throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
         }
+        safety.assertValidNames(normalized, label);
 
         return normalized;
     }
@@ -71,7 +73,9 @@ module.exports = function (RED) {
         ].join('|');
     }
 
-    function createFileData(source, itemPath, fileType, stats) {
+    // `stats` is an allowlisted copy of the properties, never the SDK response object, whose
+    // `_response` carries the request URL and headers with the credentials (SEC-AZST-01).
+    function createFileData(source, itemPath, fileType, properties) {
         const parsed = path.posix.parse(itemPath);
         return {
             filetype: fileType,
@@ -81,7 +85,7 @@ module.exports = function (RED) {
             name: parsed.name,
             base: parsed.base,
             ext: parsed.ext,
-            stats: stats || null,
+            stats: properties ? safety.pickStats(properties) : null,
         };
     }
 
@@ -106,11 +110,21 @@ module.exports = function (RED) {
         this.stabilityThreshold = Math.max(0, parseInt(config.stabilityThreshold, 10) || 2000);
         this.ignoreInitial = config.ignoreInitial === true;
         this.ignoredFiles = config.ignoredFiles || false;
+        this.maxItems = config.maxItems;
 
         const node = this;
         extendNode(node);
 
         let stopped = false;
+        // Aborted on close: every listing and properties request in flight ends at once
+        // (SEC-AZST-08). Each request also has the configuration's request deadline.
+        const closeController = new AbortController();
+        let timeoutMs = safety.DEFAULTS.timeoutMs;
+        let maxItems = safety.DEFAULTS.maxWatchItems;
+        const getProperties = (client) =>
+            safety.withDeadline(timeoutMs, closeController.signal, (abortSignal) =>
+                client.getProperties({ abortSignal }),
+            );
         let timer = null;
         let previousSnapshot = null;
         // Files waiting for awaitWriteFinish, by path. Each record is released only by its own
@@ -307,7 +321,7 @@ module.exports = function (RED) {
             record.inFlight = true;
             let properties;
             try {
-                properties = await getFileClient(record.path).getProperties();
+                properties = await getProperties(getFileClient(record.path));
             } catch (err) {
                 record.inFlight = false;
                 if (stopped) return;
@@ -337,7 +351,7 @@ module.exports = function (RED) {
             const again = record.again;
             record.again = false;
             const signature = createSignature(properties);
-            const entry = { ...record.entry, stats: properties, signature };
+            const entry = { ...record.entry, stats: safety.pickStats(properties), signature };
             // Same generation and signature: nothing changed since the record was armed, even if a
             // newer observation of that same signature landed meanwhile.
             const stable = record.generation === generation && signature === record.signature;
@@ -384,10 +398,38 @@ module.exports = function (RED) {
             }
         }
 
+        // Listed page by page; each page request has the request deadline and close aborts it.
+        async function* listDirectory(directoryClient) {
+            const pages = safety.pagedListing(timeoutMs, closeController.signal, (abortSignal) =>
+                directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
+            );
+            try {
+                for (;;) {
+                    const { value: page } = await pages.next();
+                    for (const item of page.segment.fileItems) yield { kind: 'file', ...item };
+                    for (const item of page.segment.directoryItems) {
+                        yield { kind: 'directory', ...item };
+                    }
+                    if (!page.continuationToken || stopped) return;
+                }
+            } finally {
+                pages.release();
+            }
+        }
+
         async function scanDirectory(directoryClient, directoryPath, level, snapshot, ignoreRegex) {
-            for await (const item of directoryClient.listFilesAndDirectories()) {
+            for await (const item of listDirectory(directoryClient)) {
                 if (stopped) return;
                 if (ignoreRegex && ignoreRegex.test(item.name)) continue;
+                // A poll tracks at most Max items entries (SEC-AZST-06); more fail the poll
+                // before their properties are requested.
+                snapshot.items += 1;
+                if (maxItems && snapshot.items > maxItems) {
+                    throw createError(
+                        `Watched directory has more than the maximum of ${maxItems} items`,
+                        'TOO_MANY_ITEMS',
+                    );
+                }
 
                 const itemPath = directoryPath ? `${directoryPath}/${item.name}` : item.name;
 
@@ -395,7 +437,7 @@ module.exports = function (RED) {
                     if (item.kind === 'directory') {
                         const childClient = directoryClient.getDirectoryClient(item.name);
                         const seq = ++issued;
-                        const properties = await childClient.getProperties();
+                        const properties = await getProperties(childClient);
                         if (stopped) return;
                         const file = createFileData(
                             node.resolvedSource,
@@ -422,7 +464,7 @@ module.exports = function (RED) {
                     } else {
                         const fileClient = directoryClient.getFileClient(item.name);
                         const seq = ++issued;
-                        const properties = await fileClient.getProperties();
+                        const properties = await getProperties(fileClient);
                         if (stopped) return;
                         const file = createFileData(
                             node.resolvedSource,
@@ -450,6 +492,7 @@ module.exports = function (RED) {
         async function createSnapshot() {
             const snapshot = new Map();
             snapshot.startSeq = ++issued;
+            snapshot.items = 0;
             const rootDirectory = getDirectoryClient(node.shareClient, node.resolvedSource);
             await scanDirectory(rootDirectory, node.resolvedSource, 0, snapshot, node.ignoreRegex);
             return snapshot;
@@ -579,6 +622,14 @@ module.exports = function (RED) {
                     );
                 }
 
+                // Limits come only from the configuration.
+                maxItems = safety.parseLimit(
+                    node.maxItems,
+                    safety.DEFAULTS.maxWatchItems,
+                    'Max items',
+                );
+                timeoutMs = safety.requestTimeoutMs(node.configNode);
+
                 node.resolvedShareName = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
@@ -596,7 +647,9 @@ module.exports = function (RED) {
                 node.ignoreRegex = node.ignoredFiles ? new RegExp(node.ignoredFiles) : null;
 
                 const serviceClient = node.configNode.getClient();
-                node.shareClient = serviceClient.getShareClient(node.resolvedShareName);
+                node.shareClient = serviceClient.getShareClient(
+                    safety.validateShareName(node.resolvedShareName),
+                );
 
                 node.status.processing('Starting...');
                 await poll();
@@ -609,6 +662,7 @@ module.exports = function (RED) {
 
         node.on('close', () => {
             stopped = true;
+            closeController.abort();
             if (timer) clearTimeout(timer);
             for (const record of pendingFiles.values()) cancelRecord(record);
             pendingFiles.clear();

@@ -6,6 +6,25 @@
 
 const crypto = require('crypto');
 
+// Fake credential material in every properties result's `_response`, as the real SDK exposes it:
+// @azure/storage-file-share 12.32 returns `_response` as an ordinary enumerable property holding
+// the request URL (with the SAS) and headers (with the bearer token). A node that emits the raw
+// result leaks these strings (SEC-AZST-01).
+const FAKE_SAS_SIGNATURE = 'FAKESHARESIGNATURE0001';
+const FAKE_BEARER_TOKEN = 'fake-share-bearer-token-0001';
+
+function sdkResponse(share, itemPath, parsedHeaders) {
+    return {
+        status: 200,
+        parsedHeaders,
+        request: {
+            method: 'HEAD',
+            url: `https://fake.file.core.windows.net/${share.name}/${itemPath}?sv=2024-11-04&sig=${FAKE_SAS_SIGNATURE}`,
+            headers: { authorization: `Bearer ${FAKE_BEARER_TOKEN}` },
+        },
+    };
+}
+
 function restError(statusCode, code) {
     const err = new Error(`Fake Azure Files error: ${code}`);
     err.name = 'RestError';
@@ -213,27 +232,30 @@ class FakeDirectoryClient {
         return this.share.dirs.has(this.path);
     }
 
-    async create() {
+    async create(options = {}) {
         this.share.record('create', this.path);
-        await this.share.passGate('create', this.path);
+        this.share.recordSignal('create', this.path, options);
+        await this.share.passGate('create', this.path, options.abortSignal);
         this.share.requireParent(this.path);
         if (this.share.dirs.has(this.path)) throw restError(409, 'ResourceAlreadyExists');
         this.share.dirs.add(this.path);
         return { succeeded: true };
     }
 
-    async createIfNotExists() {
+    async createIfNotExists(options = {}) {
         this.share.record('createIfNotExists', this.path);
-        await this.share.passGate('createIfNotExists', this.path);
+        this.share.recordSignal('createIfNotExists', this.path, options);
+        await this.share.passGate('createIfNotExists', this.path, options.abortSignal);
         if (this.share.dirs.has(this.path)) return { succeeded: false };
         this.share.requireParent(this.path);
         this.share.dirs.add(this.path);
         return { succeeded: true };
     }
 
-    async deleteIfExists() {
+    async deleteIfExists(options = {}) {
         this.share.record('deleteIfExists', this.path);
-        await this.share.passGate('deleteIfExists', this.path);
+        this.share.recordSignal('deleteIfExists', this.path, options);
+        await this.share.passGate('deleteIfExists', this.path, options.abortSignal);
         if (!this.share.dirs.has(this.path)) return { succeeded: false };
         const prefix = this.path + '/';
         const hasChildren =
@@ -244,25 +266,29 @@ class FakeDirectoryClient {
         return { succeeded: true };
     }
 
-    async getProperties() {
+    async getProperties(options = {}) {
+        this.share.attempt('getProperties', this.path, options.abortSignal);
         this.share.record('getProperties', this.path);
         const issued = this.share.dirs.has(this.path) ? this.properties() : null;
-        const outcome = await this.share.passGate('getProperties', this.path);
+        this.share.recordSignal('getProperties', this.path, options);
+        const outcome = await this.share.passGate('getProperties', this.path, options.abortSignal);
         return outcome === 'as-issued' && issued ? issued : this.properties();
     }
 
     properties() {
         if (!this.share.dirs.has(this.path)) throw restError(404, 'ResourceNotFound');
-        return {
+        const properties = {
             etag: `dir:${this.path}`,
             lastModified: new Date(0),
             fileAttributes: 'Directory',
         };
+        return { ...properties, _response: sdkResponse(this.share, this.path, properties) };
     }
 
     async rename(destinationPath, options = {}) {
         this.share.record('rename', this.path);
-        await this.share.passGate('rename', this.path);
+        this.share.recordSignal('rename', this.path, options);
+        await this.share.passGate('rename', this.path, options.abortSignal);
         if (!this.share.dirs.has(this.path)) throw restError(404, 'ResourceNotFound');
         this.share.moveTree(this.path, destinationPath, options.replaceIfExists === true);
         return { destinationDirectoryClient: new FakeDirectoryClient(this.share, destinationPath) };
@@ -394,7 +420,7 @@ class FakeFileClient {
 
     properties() {
         const entry = this.entry();
-        return {
+        const properties = {
             contentLength: entry.data.length,
             contentType: entry.contentType,
             metadata: entry.metadata,
@@ -403,6 +429,7 @@ class FakeFileClient {
             fileAttributes: 'Archive',
             ...entry.overrides,
         };
+        return { ...properties, _response: sdkResponse(this.share, this.path, properties) };
     }
 
     async downloadToBuffer(offset = 0, count, options = {}) {
@@ -415,9 +442,10 @@ class FakeFileClient {
         return Buffer.from(entry.data.subarray(offset, end));
     }
 
-    async uploadData(buffer) {
+    async uploadData(buffer, options = {}) {
         this.share.record('uploadData', this.path);
-        await this.share.passGate('uploadData', this.path);
+        this.share.recordSignal('uploadData', this.path, options);
+        await this.share.passGate('uploadData', this.path, options.abortSignal);
         this.share.requireParent(this.path);
         this.share.files.set(this.path, {
             data: Buffer.from(buffer),
@@ -429,7 +457,8 @@ class FakeFileClient {
 
     async create(size, options = {}) {
         this.share.record('create', this.path);
-        await this.share.passGate('create', this.path);
+        this.share.recordSignal('create', this.path, options);
+        await this.share.passGate('create', this.path, options.abortSignal);
         this.share.requireParent(this.path);
         const headers = options.fileHttpHeaders || {};
         this.share.files.set(this.path, {
@@ -442,9 +471,10 @@ class FakeFileClient {
         return {};
     }
 
-    async uploadRange(buffer, offset, count) {
+    async uploadRange(buffer, offset, count, options = {}) {
         this.share.record('uploadRange', this.path);
-        await this.share.passGate('uploadRange', this.path);
+        this.share.recordSignal('uploadRange', this.path, options);
+        await this.share.passGate('uploadRange', this.path, options.abortSignal);
         const entry = this.entry();
         if (offset + count > entry.data.length) throw restError(416, 'InvalidRange');
         Buffer.from(buffer).copy(entry.data, offset, 0, count);
@@ -452,9 +482,10 @@ class FakeFileClient {
         return {};
     }
 
-    async resize(size) {
+    async resize(size, options = {}) {
         this.share.record('resize', this.path);
-        await this.share.passGate('resize', this.path);
+        this.share.recordSignal('resize', this.path, options);
+        await this.share.passGate('resize', this.path, options.abortSignal);
         const entry = this.entry();
         const resized = Buffer.alloc(size);
         entry.data.copy(resized, 0, 0, Math.min(size, entry.data.length));
@@ -463,15 +494,17 @@ class FakeFileClient {
         return {};
     }
 
-    async deleteIfExists() {
+    async deleteIfExists(options = {}) {
         this.share.record('deleteIfExists', this.path);
-        await this.share.passGate('deleteIfExists', this.path);
+        this.share.recordSignal('deleteIfExists', this.path, options);
+        await this.share.passGate('deleteIfExists', this.path, options.abortSignal);
         return { succeeded: this.share.files.delete(this.path) };
     }
 
     async rename(destinationPath, options = {}) {
         this.share.record('rename', this.path);
-        await this.share.passGate('rename', this.path);
+        this.share.recordSignal('rename', this.path, options);
+        await this.share.passGate('rename', this.path, options.abortSignal);
         this.entry();
         this.share.moveTree(this.path, destinationPath, options.replaceIfExists === true);
         return { destinationFileClient: new FakeFileClient(this.share, destinationPath) };
@@ -496,15 +529,25 @@ class FakeShareServiceClient {
 }
 
 // Node-RED module that registers a stub `azure-file-config` whose getClient() returns
-// the given fake service. Load it alongside the node under test.
-function fakeConfigNode(service) {
+// the given fake service. Load it alongside the node under test. With `options.timeoutMs`, it also
+// reports that request timeout, as the real configuration's getRequestTimeoutMs() does.
+function fakeConfigNode(service, options = {}) {
     return function (RED) {
         function FakeAzureFilesConfigNode(config) {
             RED.nodes.createNode(this, config);
             this.getClient = () => service;
+            if (options.timeoutMs !== undefined) {
+                this.getRequestTimeoutMs = () => options.timeoutMs;
+            }
         }
         RED.nodes.registerType('azure-file-config', FakeAzureFilesConfigNode);
     };
 }
 
-module.exports = { FakeShareServiceClient, fakeConfigNode, restError };
+module.exports = {
+    FakeShareServiceClient,
+    fakeConfigNode,
+    restError,
+    FAKE_SAS_SIGNATURE,
+    FAKE_BEARER_TOKEN,
+};

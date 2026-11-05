@@ -15,6 +15,8 @@
                     return !!v && v.trim() !== '';
                 },
             },
+            credentialType: { value: 'default' },
+            managedIdentityClientId: { value: '' },
         },
         credentials: {
             apiKey: { type: 'password' },
@@ -35,9 +37,15 @@
                 $('#row-connection-string').toggle(authType === 'connectionString');
                 $('#row-sas-token').toggle(authType === 'sas');
                 $('#row-entra-help').toggle(authType === 'entra');
+                $('#row-credential-type').toggle(authType === 'entra');
+                $('#row-managed-identity-client-id').toggle(
+                    authType === 'entra' &&
+                        $('#node-config-input-credentialType').val() === 'managedIdentity',
+                );
             }
 
             $('#node-config-input-authType').on('change', updateAuthenticationRows);
+            $('#node-config-input-credentialType').on('change', updateAuthenticationRows);
             updateAuthenticationRows();
         },
     });
@@ -116,11 +124,37 @@
                 />
             </div>
 
+            <div class="form-row" id="row-credential-type">
+                <label for="node-config-input-credentialType">
+                    <i class="fa fa-id-badge"></i>
+                    Credential
+                </label>
+                <select id="node-config-input-credentialType">
+                    <option value="default">DefaultAzureCredential (full chain)</option>
+                    <option value="managedIdentity">Managed identity only</option>
+                    <option value="workloadIdentity">Workload identity only</option>
+                    <option value="environment">Environment (service principal) only</option>
+                </select>
+            </div>
+
+            <div class="form-row" id="row-managed-identity-client-id">
+                <label for="node-config-input-managedIdentityClientId">
+                    <i class="fa fa-user"></i>
+                    Client ID
+                </label>
+                <input
+                    type="text"
+                    id="node-config-input-managedIdentityClientId"
+                    placeholder="user-assigned identity (optional)"
+                />
+            </div>
+
             <div class="form-row form-help-row" id="row-entra-help">
                 <label></label>
                 <div class="form-help">
-                    Uses DefaultAzureCredential. The consuming node requests the token scope
-                    required by its Azure service.
+                    DefaultAzureCredential tries environment, workload identity, managed identity
+                    and developer sign-ins in turn. Pin one credential type in production. The
+                    consuming node requests the token scope required by its Azure service.
                 </div>
             </div>
         </fieldset>
@@ -134,7 +168,9 @@ Shared authentication configuration for Azure nodes.
 
 ### Authentication
 
-- **Microsoft Entra ID** uses `DefaultAzureCredential`. Each consuming node requests the scope required by its Azure service.
+- **Microsoft Entra ID** uses `DefaultAzureCredential` by default. Each consuming node requests the scope required by its Azure service.
+    - **Credential** pins the credential type: *Managed identity only* (optionally a user-assigned identity by **Client ID**), *Workload identity only*, or *Environment (service principal) only*. The default, the full `DefaultAzureCredential` chain, tries environment variables, workload identity, managed identity and then developer sign-ins (Azure CLI, PowerShell, VS Code, azd) of the account running Node-RED, and honors the `AZURE_TOKEN_CREDENTIALS` environment variable.
+    - For Azure Files, the identity needs the *Storage File Data Privileged Reader/Contributor* role, which bypasses file ACLs: scope it to the one share the flows use.
 - **API key** stores a generic Azure service API key in Node-RED credentials.
 - **Storage account key**, **Storage connection string**, and **Storage SAS token** are intended for Azure File nodes.
 

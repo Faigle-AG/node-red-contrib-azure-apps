@@ -24,6 +24,7 @@ const TYPES = {
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
     const API_VERSION = '2026-04-01';
@@ -43,6 +44,7 @@ module.exports = function (RED) {
         if (endpoint.protocol !== 'https:') {
             throw new Error('Azure AI Search endpoint must use HTTPS');
         }
+        safety.rejectUserInfo(endpoint, 'Azure AI Search endpoint');
 
         endpoint.search = '';
         endpoint.hash = '';
@@ -123,14 +125,113 @@ module.exports = function (RED) {
         throw new Error(`${label} must resolve to true or false`);
     }
 
-    async function readResponseBody(response) {
-        const text = await response.text();
+    async function readResponseBody(response, options) {
+        const text = await safety.readBody(response, options);
         if (!text) return {};
 
         try {
             return JSON.parse(text);
         } catch {
             return { message: text };
+        }
+    }
+
+    function invalidFilter(message) {
+        const err = new Error(message);
+        err.code = 'FILTER_INVALID';
+        return err;
+    }
+
+    // A runtime filter is combined as `(<configured>) and (<runtime>)`. It must form one closed
+    // group, or text such as `x) or (true` would close the configured group early and widen the
+    // search. Parentheses inside OData string literals ('…', with '' as an escaped quote) do not
+    // count, exactly as the service tokenizes them.
+    function checkFilterGroup(filter) {
+        let depth = 0;
+        for (let i = 0; i < filter.length; i += 1) {
+            const char = filter[i];
+            if (char === "'") {
+                i += 1;
+                for (;;) {
+                    if (i >= filter.length) {
+                        throw invalidFilter('Parameters filter has an unterminated string literal');
+                    }
+                    if (filter[i] === "'") {
+                        if (filter[i + 1] !== "'") break;
+                        i += 1;
+                    }
+                    i += 1;
+                }
+            } else if (char === '(') {
+                depth += 1;
+            } else if (char === ')') {
+                depth -= 1;
+                if (depth < 0) throw invalidFilter('Parameters filter has an unmatched )');
+            }
+        }
+        if (depth !== 0) throw invalidFilter('Parameters filter has an unmatched (');
+    }
+
+    // Keys whose merge rules protect the configured query; matched case-insensitively, so `Filter`
+    // or `TOP` cannot slip past them as separate keys.
+    const PROTECTED_PARAMETERS = { filter: 'filter', top: 'top', vectorqueries: 'vectorQueries' };
+
+    // True when a vector query carries its own filter, which would replace the configured one for
+    // the vector leg of the search.
+    function hasVectorFilterOverride(vectorQueries) {
+        return []
+            .concat(vectorQueries)
+            .some(
+                (query) =>
+                    query &&
+                    typeof query === 'object' &&
+                    Object.keys(query).some((key) =>
+                        ['filteroverride', 'filter'].includes(key.toLowerCase()),
+                    ),
+            );
+    }
+
+    // Additional Parameters from runtime data (msg, flow, global, JSONata) cannot widen the
+    // configured query (SEC-AZAI-10): their filter is combined as `(<configured>) and (<runtime>)`
+    // and must form one closed group, `top` can only lower the configured Top, and with a
+    // configured filter a vector query may not bring its own filter. Every other key overrides the
+    // editor field, as documented. Static JSON or env Parameters keep the plain override.
+    function mergeRuntimeParameters(requestBody, parameters) {
+        const configuredFilter = requestBody.filter;
+        for (const [rawKey, value] of Object.entries(parameters)) {
+            // A '__proto__' key from JSON is never a Search option; it must not reach a setter.
+            if (rawKey === '__proto__') continue;
+            const key = PROTECTED_PARAMETERS[rawKey.toLowerCase()] || rawKey;
+            if (key === 'filter') {
+                if (value === undefined || value === null || value === '') continue;
+                if (typeof value !== 'string') {
+                    throw invalidFilter('Parameters filter must be an OData filter string');
+                }
+                const filter = value.trim();
+                if (!filter) continue;
+                if (requestBody.filter) {
+                    checkFilterGroup(filter);
+                    requestBody.filter = `(${requestBody.filter}) and (${filter})`;
+                } else {
+                    requestBody.filter = filter;
+                }
+            } else if (key === 'top') {
+                const top = toOptionalInteger(value, 'Parameters top', 1);
+                if (top === undefined) continue;
+                requestBody.top =
+                    requestBody.top === undefined ? top : Math.min(requestBody.top, top);
+            } else if (key === 'vectorQueries') {
+                if (configuredFilter && hasVectorFilterOverride(value)) {
+                    const err = new Error(
+                        'Parameters vectorQueries cannot carry their own filter while a Filter is configured',
+                    );
+                    err.code = 'PARAMETERS_CONFLICT';
+                    throw err;
+                }
+                requestBody.vectorQueries = value;
+            } else {
+                requestBody[key] = value;
+            }
         }
     }
 
@@ -193,6 +294,9 @@ module.exports = function (RED) {
         this.timeoutMsType = config.timeoutMsType || 'num';
         this.enableLogging = config.enableLogging === undefined ? false : config.enableLogging;
         this.enableLoggingType = config.enableLoggingType || 'bool';
+        this.maxResponseSize = config.maxResponseSize;
+        this.allowedHosts = config.allowedHosts || '';
+        this.allowedHostsOnly = config.allowedHostsOnly === true;
 
         const node = this;
         extendNode(node);
@@ -216,7 +320,7 @@ module.exports = function (RED) {
         node.on('input', async function (msg, send, done) {
             const controller = new AbortController();
             pending.add(controller);
-            let timeout;
+            let timeout = null;
             let enableLogging = false;
             const finishClosed = () => {
                 if (done) done();
@@ -291,7 +395,14 @@ module.exports = function (RED) {
                 );
 
                 const endpoint = normalizeEndpoint(endpointValue);
-                const indexName = String(indexNameValue).trim();
+                // An endpoint from runtime data must name an allowed host (SEC-AZAI-01).
+                safety.checkEndpointHost(new URL(endpoint), node.endpointType, {
+                    service: 'search',
+                    allowedHosts: node.allowedHosts,
+                    allowedHostsOnly: node.allowedHostsOnly,
+                });
+                const indexName = safety.toIndexName(indexNameValue);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 100);
                 const additionalParameters = normalizeObject(
                     additionalValue,
                     'Additional parameters',
@@ -367,7 +478,11 @@ module.exports = function (RED) {
                 if (semanticConfiguration)
                     requestBody.semanticConfiguration = semanticConfiguration;
 
-                Object.assign(requestBody, additionalParameters);
+                if (safety.isRuntimeSource(node.additionalParametersType)) {
+                    mergeRuntimeParameters(requestBody, additionalParameters);
+                } else {
+                    Object.assign(requestBody, additionalParameters);
+                }
 
                 if (
                     requestBody.search === undefined &&
@@ -403,9 +518,8 @@ module.exports = function (RED) {
                     );
                 }
 
-                if (timeoutMs !== undefined) {
-                    timeout = setTimeout(() => controller.abort(), timeoutMs);
-                }
+                // The deadline stays armed until the response body has been read (SEC-AZAI-11).
+                timeout = safety.deadline(controller.signal, timeoutMs);
 
                 if (enableLogging) {
                     node.log(
@@ -417,15 +531,17 @@ module.exports = function (RED) {
                     method: 'POST',
                     headers,
                     body: JSON.stringify(requestBody),
-                    signal: controller.signal,
+                    signal: timeout.signal,
+                    redirect: 'error',
                 });
 
-                if (timeout) {
-                    clearTimeout(timeout);
-                    timeout = null;
-                }
-
-                const responseBody = await readResponseBody(response);
+                const responseBody = await readResponseBody(response, {
+                    maxBytes,
+                    signal: timeout.signal,
+                    label: 'Azure AI Search response',
+                });
+                timeout.clear();
+                timeout = null;
                 if (closing) return finishClosed();
                 if (!response.ok) throw createHttpError(response, responseBody);
 
@@ -452,11 +568,12 @@ module.exports = function (RED) {
                     next: () => node.status.waiting('waiting for input'),
                 });
             } catch (err) {
-                if (timeout) clearTimeout(timeout);
+                const timedOut = timeout ? timeout.timedOut() : false;
+                if (timeout) timeout.clear();
                 if (closing) return finishClosed();
 
-                let normalized = err;
-                if (err && err.name === 'AbortError') {
+                let normalized = safety.normalizeFetchError(err);
+                if (timedOut || (err && err.name === 'AbortError')) {
                     normalized = new Error('Azure AI Search request timed out');
                     normalized.code = 'REQUEST_TIMEOUT';
                 }

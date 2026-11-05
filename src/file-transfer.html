@@ -61,6 +61,24 @@
             },
             destinationType: { value: 'str' },
             createDir: { value: true },
+            baseDirectory: {
+                value: '',
+                validate: function (v) {
+                    // Mirrors the runtime: no . or .. segments and no character Azure Files
+                    // does not allow in names.
+                    var segments = String(v || '')
+                        .trim()
+                        .replace(/\\/g, '/')
+                        .split('/');
+                    return segments.every(function (segment) {
+                        if (segment === '.' || segment === '..') return false;
+                        return !segment.split('').some(function (c) {
+                            var code = c.charCodeAt(0);
+                            return code < 32 || code === 127 || '"\\:|<>*?'.indexOf(c) !== -1;
+                        });
+                    });
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -200,6 +218,26 @@
                 </label>
             </div>
         </fieldset>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Security</legend>
+
+            <div class="form-row">
+                <label for="node-input-baseDirectory">
+                    <i class="fa fa-folder-o"></i>
+                    Base directory
+                </label>
+                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+            </div>
+
+            <div class="form-row form-help-row">
+                <label></label>
+                <div class="form-help">
+                    Warning: with Load from msg.file or a msg-typed path, the message can copy, move
+                    or delete any file in the share. Set a base directory to confine it.
+                </div>
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -217,6 +255,12 @@ Moves, renames, copies, or deletes a file inside one Azure Storage file share.
 - **Source Path**: source file path inside the share.
 - **Destination Path**: destination file path for Copy and Move / Rename.
 - **Create target directory**: creates missing destination parent directories.
+
+### Security
+
+- **Base directory**: optional share path. When set, the source and destination must lie below it (compared exactly, case-sensitive); other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
+
+**Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses which files are copied, moved, overwritten or deleted: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 
 ### Dynamic input
 
@@ -237,7 +281,8 @@ msg.file = {
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character; `?` would otherwise add query parameters to a move), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
+- `TIMEOUT`: a request took longer than the connection's request timeout.
 - Azure SDK codes such as `ResourceNotFound` for a missing copy/move source.
 
 **delete** of a missing file succeeds with `msg.file.deleted = false`. When source and destination are the same, no storage call is made.

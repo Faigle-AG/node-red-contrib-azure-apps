@@ -76,6 +76,29 @@
                     return Number.isInteger(Number(v)) && Number(v) >= 1000;
                 },
             },
+            allowedHosts: {
+                value: '',
+                validate: function (v) {
+                    return String(v || '')
+                        .split(/[\s,;]+/)
+                        .every(function (host) {
+                            return (
+                                !host ||
+                                /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?$/i.test(
+                                    host,
+                                )
+                            );
+                        });
+                },
+            },
+            allowedHostsOnly: { value: false },
+            maxResponseSize: {
+                value: 16,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
+            userItemsOnly: { value: false },
             includeRawResponse: { value: false },
             enableLogging: { value: false },
         },
@@ -160,6 +183,44 @@
             </div>
 
             <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="llm.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Security:</strong>
+                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
+                or JSONata is accepted only for
+                <code>*.openai.azure.com</code>
+                ,
+                <code>*.openai.azure.us</code>
+                ,
+                <code>*.services.ai.azure.com</code>
+                ,
+                <code>*.cognitiveservices.azure.com</code>
+                ,
+                <code>*.cognitiveservices.azure.us</code>
+                ,
+                <code>*.cognitiveservices.azure.cn</code>
+                and the hosts listed above. A literal or env endpoint is not restricted.
+            </div>
+
+            <div class="form-row">
                 <label for="node-input-model">
                     <i class="fa fa-cube"></i>
                     Model
@@ -192,6 +253,13 @@
                 </label>
                 <input type="text" id="node-input-input" />
                 <input type="hidden" id="node-input-inputType" />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-userItemsOnly" />
+                <label for="node-input-userItemsOnly">
+                    Accept only user-role items in input arrays
+                </label>
             </div>
 
             <div class="form-row">
@@ -237,6 +305,20 @@
                     Timeout (ms)
                 </label>
                 <input type="number" id="node-input-timeoutMs" min="1000" step="1000" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
             </div>
         </fieldset>
 
@@ -315,6 +397,8 @@ For Entra ID, assign the Node-RED identity the **Foundry User** role on the rele
 - **Input** _typed value_ \
   Prompt data. Strings and Responses API input arrays (for example a JSON literal) are sent directly. Buffers are converted to UTF-8. Other objects, including Azure Document Intelligence results, are JSON-encoded.
 
+  An array from msg is sent verbatim, including `system` or `developer` items next to the configured Instructions and `input_file`/`input_image` URLs that the service fetches. Enable **Accept only user-role items in input arrays** when the array comes from untrusted data; other items then fail with `INPUT_ROLE_NOT_ALLOWED`.
+
 - **Max Tokens** _integer_ \
   Optional `max_output_tokens` value.
 
@@ -332,6 +416,11 @@ For Entra ID, assign the Node-RED identity the **Foundry User** role on the rele
 
 - **Output To** _msg | flow | global_ \
   Destination for the selected output value.
+
+### Security
+
+- **Endpoint from msg**: the endpoint receives the API key or Entra token. An Endpoint typed `msg`, `flow`, `global` or JSONata is accepted only for `*.openai.azure.com`, `*.openai.azure.us`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com`, `*.cognitiveservices.azure.us`, `*.cognitiveservices.azure.cn` and the hosts in **Allowed Hosts**; otherwise it fails with `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
+- **Max Response (MiB)** (default 16, `0` = no limit) caps each response body (`RESPONSE_TOO_LARGE`, not retried). The timeout of each attempt covers reading the body. Redirects are refused.
 
 ### Output
 

@@ -20,6 +20,8 @@ module.exports = function (RED) {
         this.authNode = RED.nodes.getNode(config.auth);
         this.userId = config.userId;
         this.userIdType = config.userIdType || 'str';
+        // Optional allowlist of mailboxes the email nodes may use (SEC-AZAI-12); empty = any.
+        this.allowedMailboxes = config.allowedMailboxes || '';
 
         const node = this;
 

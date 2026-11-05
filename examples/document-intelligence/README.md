@@ -14,3 +14,5 @@ All examples select `prebuilt-layout` for the v4 API. Deploy and press the manua
 The endpoint and authentication remain configured on the node/config node in dynamic mode. Results appear in Debug after polling completes. These flows provision no Azure resources and do not delete service-retained analysis data; manage retention through the service.
 
 Tests treat documents as opaque data and mock HTTP/authentication. They verify requests and routing, not actual PDF acceptance or extraction quality.
+
+The node requires an `https` endpoint and polls only the `Operation-Location` on that endpoint's origin. Polling stops after the analysis timeout (default 10 minutes) or the poll limit (default 600), and on any status other than `notStarted` or `running`. With **Auto-Detect**, a string starting with `http` is sent as a URL that Azure fetches; use **Base64 String** or **Buffer** for untrusted text.

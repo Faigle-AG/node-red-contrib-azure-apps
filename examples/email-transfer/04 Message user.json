@@ -3,7 +3,7 @@
         "id": "90d4847e30f4ffca",
         "type": "comment",
         "name": "email-transfer — 04 Message user",
-        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup. This example resolves Connection > Mailbox from msg.mailbox for each input.",
+        "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup. This example resolves Connection > Mailbox from msg.mailbox for each input. With the Graph application permissions, msg.mailbox could name any mailbox in the tenant, so Connection > Allowed lists the one test mailbox; replace it together with the Inject value.",
         "x": 300,
         "y": 40,
         "wires": []
@@ -21,7 +21,8 @@
         "name": "Configure test mailbox",
         "auth": "498dfa2c63f623fb",
         "userId": "mailbox",
-        "userIdType": "msg"
+        "userIdType": "msg",
+        "allowedMailboxes": "test-mailbox@example.com"
     },
     {
         "id": "1b590a17d7ae672b",

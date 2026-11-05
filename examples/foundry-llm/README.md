@@ -12,3 +12,5 @@ Import one flow and configure its endpoint, model deployment and authentication 
 Each manual click invokes the model; retries and service usage can incur charges. Responses API inputs are not automatically interchangeable with Chat Completions histories. Model output is untrusted and nondeterministic. Full-message Debug output may include prompts, responses and metadata; do not expose sensitive material.
 
 These flows provision no resources or delete retained provider data. Manage retention and cleanup in the service. Tests mock the SDK/identity boundary and verify request/output contracts, not actual deployment access, inference quality or billing behavior.
+
+In 03 the endpoint comes from the message and receives the credential. An endpoint from msg, flow, global or JSONata is accepted only on Azure OpenAI/Foundry hosts (`*.openai.azure.com`, `*.openai.azure.us`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com`, `*.cognitiveservices.azure.us`, `*.cognitiveservices.azure.cn`) or on hosts listed under **Allowed Hosts** on the node. When the input is an array from untrusted data, enable **Accept only user-role items in input arrays**.

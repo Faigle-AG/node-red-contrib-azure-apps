@@ -13,14 +13,11 @@ module.exports = defineConfig({
     workers: 1,
     retries: 0,
     forbidOnly: Boolean(process.env.CI),
-    outputDir: path.resolve(__dirname, '../../test-results/visual'),
+    outputDir: path.resolve(__dirname, '../results/visual'),
     snapshotPathTemplate: `${process.env.VISUAL_BASELINE_DIR || path.join(__dirname, 'snapshots')}/{platform}/{projectName}/{testFilePath}/{arg}{ext}`,
     reporter: [
         ['list'],
-        [
-            'html',
-            { outputFolder: path.resolve(__dirname, '../../playwright-report'), open: 'never' },
-        ],
+        ['html', { outputFolder: path.resolve(__dirname, '../report'), open: 'never' }],
     ],
     use: {
         actionTimeout: 10000,

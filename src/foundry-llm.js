@@ -13,6 +13,7 @@ const TYPES = {
 module.exports = function (RED) {
     const OpenAIModule = require('openai');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/http-safety');
 
     const OpenAI = OpenAIModule.OpenAI || OpenAIModule.default || OpenAIModule;
     const FOUNDRY_SCOPE = 'https://ai.azure.com/.default';
@@ -32,6 +33,7 @@ module.exports = function (RED) {
         if (endpoint.protocol !== 'https:') {
             throw new Error('Foundry endpoint must use HTTPS');
         }
+        safety.rejectUserInfo(endpoint, 'Foundry endpoint');
 
         endpoint.search = '';
         endpoint.hash = '';
@@ -47,13 +49,36 @@ module.exports = function (RED) {
         return endpoint.toString();
     }
 
-    function normalizeInput(value) {
+    // With "user items only" (SEC-AZAI-13), an input array may hold only user messages: no
+    // system or developer items next to the configured Instructions, and no other item types.
+    function checkUserItems(items) {
+        items.forEach((item, index) => {
+            const isUserMessage =
+                item &&
+                typeof item === 'object' &&
+                !Array.isArray(item) &&
+                item.role === 'user' &&
+                (item.type === undefined || item.type === 'message');
+            if (!isUserMessage) {
+                throw safety.createError(
+                    `Input item ${index + 1} is not a user message; only role 'user' items are accepted`,
+                    'INPUT_ROLE_NOT_ALLOWED',
+                );
+            }
+        });
+    }
+
+    function normalizeInput(value, userItemsOnly) {
         if (value === undefined || value === null) {
             throw new Error('LLM input is missing');
         }
 
         if (Buffer.isBuffer(value)) return value.toString('utf8');
-        if (typeof value === 'string' || Array.isArray(value)) return value;
+        if (Array.isArray(value)) {
+            if (userItemsOnly) checkUserItems(value);
+            return value;
+        }
+        if (typeof value === 'string') return value;
         if (typeof value === 'object') return JSON.stringify(value);
 
         return String(value);
@@ -100,6 +125,11 @@ module.exports = function (RED) {
         const requestId = err && (err.request_id || err.requestId || err._request_id);
         const code = err && (err.code || err.type || err.name);
         let message = err && err.message ? err.message : 'Azure Foundry request failed';
+        const ownCode =
+            err &&
+            ['RESPONSE_TOO_LARGE', 'REQUEST_TIMEOUT', 'REDIRECT_NOT_ALLOWED'].includes(err.code)
+                ? err.code
+                : undefined;
 
         if (statusCode === 401 && !message.includes(FOUNDRY_SCOPE)) {
             message +=
@@ -110,7 +140,7 @@ module.exports = function (RED) {
         const wrapped = new Error(message);
         wrapped.name = (err && err.name) || 'AzureFoundryError';
         wrapped.statusCode = statusCode;
-        wrapped.code = code;
+        wrapped.code = ownCode || code;
         wrapped.requestId = requestId;
         wrapped.cause = err;
 
@@ -148,6 +178,10 @@ module.exports = function (RED) {
         this.timeoutMs = config.timeoutMs === '' ? 120000 : config.timeoutMs;
         this.includeRawResponse = config.includeRawResponse === true;
         this.enableLogging = config.enableLogging === true;
+        this.maxResponseSize = config.maxResponseSize;
+        this.allowedHosts = config.allowedHosts || '';
+        this.allowedHostsOnly = config.allowedHostsOnly === true;
+        this.userItemsOnly = config.userItemsOnly === true;
 
         const node = this;
         extendNode(node);
@@ -216,10 +250,17 @@ module.exports = function (RED) {
                 if (closing) return finishClosed();
 
                 const baseURL = normalizeBaseUrl(endpointValue);
+                // An endpoint from runtime data must name an allowed host (SEC-AZAI-01).
+                safety.checkEndpointHost(new URL(baseURL), node.endpointType, {
+                    service: 'foundry',
+                    allowedHosts: node.allowedHosts,
+                    allowedHostsOnly: node.allowedHostsOnly,
+                });
                 const model = String(modelValue || '').trim();
                 if (!model) throw new Error('Model deployment name is missing');
 
-                const input = normalizeInput(inputValue);
+                const input = normalizeInput(inputValue, node.userItemsOnly);
+                const maxBytes = safety.toMaxBytes(node.maxResponseSize, 'Max response size', 16);
                 const maxOutputTokens = toFiniteNumber(node.maxOutputTokens, 'Max output tokens', {
                     integer: true,
                     min: 1,
@@ -265,11 +306,19 @@ module.exports = function (RED) {
                 // The node may have closed while the Entra token was requested; start no SDK call.
                 if (closing) return finishClosed();
 
+                // Each attempt refuses redirects, keeps its timeout armed while the body is read and
+                // caps the body size (SEC-AZAI-06, SEC-AZAI-11).
                 const client = new OpenAI({
                     baseURL,
                     apiKey,
                     maxRetries,
                     timeout,
+                    fetch: safety.boundedFetch((url, init) => fetch(url, init), {
+                        // Without a configured timeout the SDK's own default (10 min) applies.
+                        timeoutMs: timeout || 600000,
+                        maxBytes,
+                        label: 'Azure Foundry response',
+                    }),
                 });
 
                 if (node.enableLogging) {

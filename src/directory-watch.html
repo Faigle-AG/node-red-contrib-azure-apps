@@ -45,6 +45,12 @@
                 validate: RED.validators.typedInput('ignoredFilesType'),
             },
             ignoredFilesType: { value: 're' },
+            maxItems: {
+                value: 10000,
+                validate: function (v) {
+                    return /^\d*$/.test(String(v === undefined || v === null ? '' : v).trim());
+                },
+            },
         },
 
         inputs: 0,
@@ -236,6 +242,18 @@
             <input type="text" id="node-input-target" />
             <input type="hidden" id="node-input-targetType" />
         </div>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Limits</legend>
+
+            <div class="form-row">
+                <label for="node-input-maxItems">
+                    <i class="fa fa-list-ol"></i>
+                    Max items
+                </label>
+                <input type="text" id="node-input-maxItems" placeholder="10000 (0 = no limit)" />
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -277,11 +295,17 @@ Azure Files does not expose native filesystem watch events, so this node polls t
 
 The node polls by listing Azure Files directories recursively up to **Depth** and uses Azure properties (ETag, last-modified time, content length and the file's last-write time) to detect file changes. Stability is judged from these properties, not from the file's bytes.
 
+### Limits
+
+- **Max items**: most entries (files and directories at all scanned levels, after the ignore pattern) one poll may track, default `10000`. A poll that lists more fails with `TOO_MANY_ITEMS`, emits no events and is retried with the backoff below. `0` means no limit. Each tracked entry costs one properties request per poll, so a poll of `N` entries makes about `N` requests plus one listing request per directory page; keep watched trees small or the poll interval long.
+- Every listing and properties request has the connection's **Request timeout**, and close aborts the requests in flight.
+
 ### Errors
 
 The node has no input; errors are reported via `node.error` without a triggering message.
 
-- Startup problems (`AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `INVALID_PATH`, or an invalid ignore pattern) are reported once and the node does not poll.
+- Startup problems (`AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `INVALID_SHARE_NAME`, `INVALID_PATH`, `INVALID_CONFIGURATION`, or an invalid ignore pattern) are reported once and the node does not poll.
+- `TOO_MANY_ITEMS` (more than **Max items** entries) and `TIMEOUT` (a request took longer than the connection's request timeout) fail the poll like any other poll error.
 - A failed poll, stability re-check or output write is reported once per outage; further failures are not reported again until a poll succeeds completely, including its output writes. While polls keep failing, the next poll and any due stability re-checks wait: the delay doubles from the poll interval up to 60 s, never shorter than the poll interval (within the timer range noted above). A failed re-check also delays the start of the next poll and of other re-checks by the current retry delay (one poll interval unless polls are failing); a scan that is already running is not interrupted. The status shows the latest error; a file event delivered meanwhile replaces it with the usual success status, and a poll that succeeds completely restores `Listening...`.
 </script>
 <!-- @formatter:on -->

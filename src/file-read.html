@@ -42,6 +42,32 @@
                 },
             },
             sourceType: { value: 'str' },
+            baseDirectory: {
+                value: '',
+                validate: function (v) {
+                    // Mirrors the runtime: no . or .. segments and no character Azure Files
+                    // does not allow in names.
+                    var segments = String(v || '')
+                        .trim()
+                        .replace(/\\/g, '/')
+                        .split('/');
+                    return segments.every(function (segment) {
+                        if (segment === '.' || segment === '..') return false;
+                        return !segment.split('').some(function (c) {
+                            var code = c.charCodeAt(0);
+                            return code < 32 || code === 127 || '"\\:|<>*?'.indexOf(c) !== -1;
+                        });
+                    });
+                },
+            },
+            maxFileSize: {
+                value: 100,
+                validate: function (v) {
+                    return /^(\d+(\.\d+)?)?$/.test(
+                        String(v === undefined || v === null ? '' : v).trim(),
+                    );
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -171,6 +197,34 @@
             <input type="text" id="node-input-target" />
             <input type="hidden" id="node-input-targetType" />
         </div>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Security</legend>
+
+            <div class="form-row">
+                <label for="node-input-baseDirectory">
+                    <i class="fa fa-folder-o"></i>
+                    Base directory
+                </label>
+                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxFileSize">
+                    <i class="fa fa-tachometer"></i>
+                    Max size (MiB)
+                </label>
+                <input type="text" id="node-input-maxFileSize" placeholder="100 (0 = no limit)" />
+            </div>
+
+            <div class="form-row form-help-row">
+                <label></label>
+                <div class="form-help">
+                    Warning: with Load from msg.file or a msg-typed path, the message can read any
+                    file in the share. Set a base directory to confine it.
+                </div>
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -188,6 +242,13 @@ Reads a file from an Azure Storage file share, checks whether it exists, and/or 
 - **Source Path**: path to the file inside the Azure file share.
 - **Output To**: target `msg`, `flow`, or `global` property receiving the file object.
 
+### Security
+
+- **Base directory**: optional share path. When set, the source path must lie below it (compared exactly, case-sensitive); other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
+- **Max size (MiB)**: largest file Read loads into memory, default `100`; larger files fail with `FILE_TOO_LARGE` before the download starts. `0` means no limit. The message cannot change it.
+
+**Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses what is read: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
+
 ### Dynamic input
 
 ```js
@@ -201,7 +262,7 @@ msg.file = {
 
 ### Output
 
-The output follows the same basic `msg.file` contract as the local `file-read` node:
+The output follows the same basic `msg.file` contract as the local `file-read` node. `stats` is a copy of the file's Azure properties (size, times, ETag, content headers, metadata, SMB attributes), never the SDK response object:
 
 ```js
 msg.file = {
@@ -223,7 +284,9 @@ Fields are included according to the selected actions.
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `ACTION_MISSING`, `SOURCE_PATH_MISSING`, `INVALID_PATH` (including `.` or `..` segments): invalid configuration or request.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `ACTION_MISSING`, `SOURCE_PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
+- `FILE_TOO_LARGE`: the file is larger than **Max size**.
+- `TIMEOUT`: a request took longer than the connection's request timeout.
 - `FILE_NOT_FOUND`: **Read** of a missing file. **Check Exists** returns `false`, and **Get Stat** alone returns `stats: null`, instead of failing.
 - Other Azure SDK error codes are passed through.
 </script>

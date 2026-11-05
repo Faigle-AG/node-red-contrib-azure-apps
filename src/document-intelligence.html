@@ -54,6 +54,52 @@
             features: { value: '' },
             queryFields: { value: '' },
             outputOptions: { value: '' },
+            allowedHosts: {
+                value: '',
+                validate: function (v) {
+                    return String(v || '')
+                        .split(/[\s,;]+/)
+                        .every(function (host) {
+                            return (
+                                !host ||
+                                /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?$/i.test(
+                                    host,
+                                )
+                            );
+                        });
+                },
+            },
+            allowedHostsOnly: { value: false },
+            timeoutMs: {
+                value: 120000,
+                validate: function (v) {
+                    if (v === '' || v === undefined) return true;
+                    var n = Number(v);
+                    return Number.isSafeInteger(n) && (n === 0 || n >= 1000);
+                },
+            },
+            analysisTimeoutMs: {
+                value: 600000,
+                validate: function (v) {
+                    if (v === '' || v === undefined) return true;
+                    var n = Number(v);
+                    return Number.isSafeInteger(n) && (n === 0 || n >= 1000);
+                },
+            },
+            maxPolls: {
+                value: 600,
+                validate: function (v) {
+                    if (v === '' || v === undefined) return true;
+                    var n = Number(v);
+                    return Number.isSafeInteger(n) && (n === 0 || n >= 1);
+                },
+            },
+            maxResponseSize: {
+                value: 100,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
             output: {
                 value: 'analysis',
                 required: true,
@@ -149,6 +195,47 @@
                     placeholder="https://<resource>.cognitiveservices.azure.com/"
                 />
                 <input type="hidden" id="node-input-endpointType" />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="docs.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Security:</strong>
+                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
+                or JSONata is accepted only for
+                <code>*.cognitiveservices.azure.com</code>
+                ,
+                <code>*.cognitiveservices.azure.us</code>
+                ,
+                <code>*.cognitiveservices.azure.cn</code>
+                ,
+                <code>*.services.ai.azure.com</code>
+                , the regional
+                <code>*.api.cognitive.microsoft.com</code>
+                (and its
+                <code>.us</code>
+                /
+                <code>azure.cn</code>
+                equivalents) and the hosts listed above. A literal or env endpoint is not
+                restricted.
             </div>
         </fieldset>
 
@@ -267,6 +354,66 @@
         </fieldset>
 
         <fieldset class="node-red-fieldset">
+            <legend>Limits</legend>
+
+            <div class="form-row">
+                <label for="node-input-timeoutMs">
+                    <i class="fa fa-clock-o"></i>
+                    Request (ms)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-timeoutMs"
+                    min="0"
+                    step="1000"
+                    placeholder="120000 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-analysisTimeoutMs">
+                    <i class="fa fa-hourglass-half"></i>
+                    Analysis (ms)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-analysisTimeoutMs"
+                    min="0"
+                    step="1000"
+                    placeholder="600000 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxPolls">
+                    <i class="fa fa-repeat"></i>
+                    Max Polls
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxPolls"
+                    min="0"
+                    step="1"
+                    placeholder="600 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="100 (0 = no limit)"
+                />
+            </div>
+        </fieldset>
+
+        <fieldset class="node-red-fieldset">
             <legend>Output</legend>
             <div class="form-row">
                 <label for="node-input-output">
@@ -300,7 +447,7 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
   The model ID to use (e.g., `prebuilt-layout`, `prebuilt-invoice`, or a custom model ID).
 
 - **Document Data** _string | buffer | msg_ \
-  An HTTP/HTTPS URL string pointing to a document, or a binary Buffer of the file itself.
+  An HTTP/HTTPS URL string pointing to a document, or a binary Buffer of the file itself. With **Auto-Detect**, any string starting with `http` is sent as `urlSource`, and Azure (not Node-RED) fetches that URL. Choose **Base64 String** or **Buffer** when the data is untrusted text.
 
 - **Content Format** _string_ \
   Format of the extracted text content (`text` or `markdown`).
@@ -322,5 +469,20 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
 
 - **Add. Outputs** _string_ \
   Additional files to generate during analysis (`pdf`, `figures`).
+
+### Limits
+
+- **Request (ms)**: timeout of each request, including reading its body (default 120000, `REQUEST_TIMEOUT`).
+- **Analysis (ms)**: deadline of the whole analysis, submit and polling included (default 600000, `ANALYSIS_TIMEOUT`).
+- **Max Polls**: polls before the node gives up (default 600, `POLL_LIMIT_EXCEEDED`).
+- **Max Response (MiB)**: size cap of each response body (default 100, `RESPONSE_TOO_LARGE`).
+
+`0` disables a limit. Polls follow the service's `Retry-After` (1-60 s, else 2 s). Only `notStarted` and `running` continue polling; `failed` ends with `ANALYSIS_FAILED` and any other status (for example `canceled`) with `ANALYSIS_NOT_COMPLETED`.
+
+### Security
+
+- The endpoint must use **https** (`INVALID_ENDPOINT`).
+- An Endpoint typed `msg`, `flow`, `global` or JSONata receives the key or token, so it is accepted only for `*.cognitiveservices.azure.com`, `*.cognitiveservices.azure.us`, `*.cognitiveservices.azure.cn`, `*.services.ai.azure.com`, the regional `*.api.cognitive.microsoft.com`, `*.api.cognitive.microsoft.us`, `*.api.cognitive.azure.cn` and the hosts in **Allowed Hosts** (`ENDPOINT_NOT_ALLOWED`). **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
+- The poll URL (`Operation-Location`) must use https on the endpoint's own origin (`INVALID_OPERATION_LOCATION`), and redirects are refused, so the credential never leaves the endpoint.
 </script>
 <!-- @formatter:on -->

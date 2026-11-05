@@ -13,6 +13,7 @@
                 },
             },
             userIdType: { value: 'str' },
+            allowedMailboxes: { value: '' },
         },
         label: function () {
             return this.name || this.userId || 'Azure Email Config';
@@ -62,6 +63,27 @@
                 />
                 <input type="hidden" id="node-config-input-userIdType" />
             </div>
+
+            <div class="form-row">
+                <label for="node-config-input-allowedMailboxes">
+                    <i class="fa fa-shield"></i>
+                    Allowed
+                </label>
+                <input
+                    type="text"
+                    id="node-config-input-allowedMailboxes"
+                    placeholder="Optional: bot@contoso.com, *@team.contoso.com"
+                />
+            </div>
+
+            <div class="form-tips">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Security:</strong>
+                with the Graph application permissions Mail.Read, Mail.ReadWrite or Mail.Send, a
+                Mailbox from msg, flow, global or JSONata can name any mailbox in the tenant. List
+                the mailboxes the flows may use under Allowed (empty = any), and scope the app
+                registration with Exchange Online RBAC for Applications.
+            </div>
         </fieldset>
     </div>
 </script>
@@ -72,6 +94,8 @@
 Shared Microsoft Graph mailbox configuration for email read, write, and transfer nodes.
 
 - **Azure Config**: shared Azure authentication configuration. Microsoft Graph requires Microsoft Entra ID.
+- **Allowed**: optional list of mailboxes the email nodes may use, separated by commas or spaces. Entries are compared case-insensitively; `*@contoso.com` allows a whole domain. List each mailbox in the form the flows use (UPN, address or object ID). Other mailboxes fail with `MAILBOX_NOT_ALLOWED` before a token is requested. Empty allows any mailbox.
+- **Warning**: with the Graph application permissions `Mail.Read`, `Mail.ReadWrite` or `Mail.Send`, a Mailbox from `msg`, `flow`, `global` or JSONata can read, move or send mail as any mailbox in the tenant. Fill in **Allowed**, and scope the app registration with Exchange Online RBAC for Applications (or an application access policy).
 - **Mailbox**: UserPrincipalName or Azure Object ID, resolved per input by the email node. Supports literal string, `msg`, `flow`, `global`, JSONata and environment values. For `msg`, enter `mailbox`, not `msg.mailbox`. The editor's folder picker requires a literal mailbox; other types can use well-known folder IDs such as `inbox` or `archive`.
 </script>
 <!-- @formatter:on -->

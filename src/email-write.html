@@ -61,6 +61,20 @@
                 },
             },
             attachmentsType: { value: 'msg' },
+            timeoutMs: {
+                value: 120000,
+                validate: function (v) {
+                    if (v === '' || v === undefined) return true;
+                    var n = Number(v);
+                    return Number.isSafeInteger(n) && (n === 0 || n >= 1000);
+                },
+            },
+            maxResponseSize: {
+                value: 16,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -176,6 +190,38 @@
                 <input type="hidden" id="node-input-attachmentsType" />
             </div>
         </fieldset>
+
+        <fieldset class="node-red-fieldset">
+            <legend>Limits</legend>
+
+            <div class="form-row">
+                <label for="node-input-timeoutMs">
+                    <i class="fa fa-clock-o"></i>
+                    Timeout (ms)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-timeoutMs"
+                    min="0"
+                    step="1000"
+                    placeholder="120000 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
+            </div>
+        </fieldset>
     </div>
 </script>
 
@@ -203,6 +249,12 @@ Sends an email from an Azure user's mailbox through Microsoft Graph using the se
 
 - **Attachments** _msg | flow | global | JSON | jsonata_ \
   An array of objects containing `name` and `content` (base64 string or Node.js Buffer).
+
+### Limits and security
+
+- **Timeout (ms)** (default 120000, `0` = no limit) covers the Graph request, including reading an error body (`REQUEST_TIMEOUT`). **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). Redirects are refused.
+- A Mailbox from msg can send as any mailbox the app registration may use (`Mail.Send` is tenant-wide by default); restrict it with **Allowed** in the Azure Email Config. User IDs `.` and `..` are refused (`INVALID_USER_ID`).
+- The body is sent as HTML, so untrusted msg content reaches the recipients as HTML.
 
 ---
 

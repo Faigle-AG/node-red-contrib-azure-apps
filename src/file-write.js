@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const safety = require('./lib/storage-safety');
 
     const MAX_RANGE_SIZE = 4 * 1024 * 1024;
 
@@ -39,6 +40,7 @@ module.exports = function (RED) {
         if (segments.some((segment) => segment === '.' || segment === '..')) {
             throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
         }
+        safety.assertValidNames(normalized, label);
 
         return normalized;
     }
@@ -64,14 +66,17 @@ module.exports = function (RED) {
 
     // Creates each missing level of directoryPath. After close it stops between levels; `changed`
     // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress) {
+    async function ensureDirectory(shareClient, directoryPath, progress, request) {
         let client = shareClient.rootDirectoryClient;
         if (!directoryPath) return client;
         const segments = directoryPath.split('/');
         for (let index = 0; index < segments.length; index += 1) {
             if (index > 0) progress.boundary();
             client = client.getDirectoryClient(segments[index]);
-            const response = await progress.mutate(() => client.createIfNotExists());
+            const level = client;
+            const response = await progress.mutate(() =>
+                request((signal) => level.createIfNotExists({ abortSignal: signal })),
+            );
             if (response.succeeded) progress.changed = true;
         }
         return client;
@@ -125,26 +130,39 @@ module.exports = function (RED) {
 
     // Once the file is resized, close does not stop its range uploads part-way (other failures
     // still can).
-    async function appendBuffer(fileClient, buffer, progress) {
-        const exists = await fileClient.exists();
+    // Every call runs with the request deadline (SEC-AZST-08); close aborts none of them.
+    async function appendBuffer(fileClient, buffer, progress, request) {
+        const exists = await request((signal) => fileClient.exists({ abortSignal: signal }));
         progress.boundary();
         if (!exists) {
-            await progress.mutate(() => fileClient.uploadData(buffer));
+            await progress.mutate(() =>
+                request((signal) => fileClient.uploadData(buffer, { abortSignal: signal })),
+            );
             return;
         }
 
-        const properties = await fileClient.getProperties();
+        const properties = await request((signal) =>
+            fileClient.getProperties({ abortSignal: signal }),
+        );
         progress.boundary();
         const originalSize = Number(properties.contentLength || 0);
         if (buffer.length === 0) return;
 
-        await progress.mutate(() => fileClient.resize(originalSize + buffer.length));
+        await progress.mutate(() =>
+            request((signal) =>
+                fileClient.resize(originalSize + buffer.length, { abortSignal: signal }),
+            ),
+        );
         progress.changed = true;
 
         for (let sourceOffset = 0; sourceOffset < buffer.length; sourceOffset += MAX_RANGE_SIZE) {
             const count = Math.min(MAX_RANGE_SIZE, buffer.length - sourceOffset);
             const chunk = buffer.subarray(sourceOffset, sourceOffset + count);
-            await fileClient.uploadRange(chunk, originalSize + sourceOffset, count);
+            await request((signal) =>
+                fileClient.uploadRange(chunk, originalSize + sourceOffset, count, {
+                    abortSignal: signal,
+                }),
+            );
         }
     }
 
@@ -161,6 +179,7 @@ module.exports = function (RED) {
         this.data = config.data || 'file.data';
         this.dataType = config.dataType || 'msg';
         this.createDir = config.createDir !== false;
+        this.baseDirectory = config.baseDirectory;
 
         const node = this;
         extendNode(node);
@@ -253,7 +272,12 @@ module.exports = function (RED) {
                     }
                 }
 
-                const shareName = await node.getValidatedProperty(
+                // The base directory comes only from the configuration (SEC-AZST-05).
+                const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
+                const timeoutMs = safety.requestTimeoutMs(node.configNode);
+                const request = (call) => safety.withDeadline(timeoutMs, null, call);
+
+                const shareNameRaw = await node.getValidatedProperty(
                     node.shareName,
                     node.shareNameType,
                     msg,
@@ -303,7 +327,9 @@ module.exports = function (RED) {
                 if (dataRaw === undefined)
                     throw createError('Data to write is undefined', 'DATA_MISSING');
 
+                const shareName = safety.validateShareName(shareNameRaw);
                 const targetPath = normalizeAzurePath(targetRaw);
+                safety.assertInsideBase(targetPath, baseDirectory, 'Target path');
                 const filePath = splitFilePath(targetPath);
                 const parsed = path.posix.parse(targetPath);
                 const dataBuffer = normalizeWriteData(dataRaw);
@@ -314,15 +340,22 @@ module.exports = function (RED) {
                 const serviceClient = node.configNode.getClient();
                 const shareClient = serviceClient.getShareClient(shareName);
                 const directoryClient = createDir
-                    ? await ensureDirectory(shareClient, filePath.directoryPath, progress)
+                    ? await ensureDirectory(shareClient, filePath.directoryPath, progress, request)
                     : getDirectoryClient(shareClient, filePath.directoryPath);
                 progress.boundary();
                 const fileClient = directoryClient.getFileClient(filePath.fileName);
 
                 node.status.processing(`${action}...`);
 
-                if (action === 'append') await appendBuffer(fileClient, dataBuffer, progress);
-                else await progress.mutate(() => fileClient.uploadData(dataBuffer));
+                if (action === 'append') {
+                    await appendBuffer(fileClient, dataBuffer, progress, request);
+                } else {
+                    await progress.mutate(() =>
+                        request((signal) =>
+                            fileClient.uploadData(dataBuffer, { abortSignal: signal }),
+                        ),
+                    );
+                }
                 if (closing) return finishClosed();
 
                 const file = {
