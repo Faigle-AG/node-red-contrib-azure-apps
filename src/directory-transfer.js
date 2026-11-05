@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or changed.
 const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -12,168 +12,14 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    const MAX_RANGE_SIZE = 4 * 1024 * 1024;
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
-
-    function normalizeAzurePath(value, label) {
-        if (typeof value !== 'string') {
-            throw createError(`${label} must resolve to a string`, 'INVALID_PATH');
-        }
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-        if (!normalized) throw createError(`${label} is missing`, 'PATH_MISSING');
-        if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
-            throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
-        }
-        // Also keeps '?' out of a rename destination, where the SDK would read it as the start
-        // of a query string (SEC-AZST-03).
-        safety.assertValidNames(normalized, label);
-        return normalized;
-    }
-
-    function getDirectoryClient(shareClient, directoryPath) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        for (const segment of directoryPath.split('/')) client = client.getDirectoryClient(segment);
-        return client;
-    }
-
-    // Creates each missing level of directoryPath. After close it stops between levels; `changed`
-    // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress, request) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        const segments = directoryPath.split('/');
-        for (let index = 0; index < segments.length; index += 1) {
-            if (index > 0) progress.boundary();
-            client = client.getDirectoryClient(segments[index]);
-            const level = client;
-            const response = await progress.mutate(() =>
-                request((signal) => level.createIfNotExists({ abortSignal: signal })),
-            );
-            if (response.succeeded) progress.changed = true;
-        }
-        return client;
-    }
-
-    // A storage action's progress after close (Phase 2.8e): the action stops at the next boundary
-    // between independent steps. Once storage has changed, or may have changed (`changed`: a
-    // confirmed change, or a mutating call that failed with unknown effects), whatever ends the
-    // action after close is reported: the stop (NODE_CLOSING) or the storage call's own error.
-    // Before that, it completes quietly.
-    function createProgress(label, isClosing) {
-        const progress = {
-            changed: false,
-            boundary() {
-                if (isClosing()) {
-                    throw createError(
-                        `${label} stopped on close before it completed; changes already made were kept`,
-                        'NODE_CLOSING',
-                    );
-                }
-            },
-            // Runs one mutating SDK call. A call that fails may still have changed storage, so
-            // its failure counts as a change.
-            async mutate(call) {
-                try {
-                    return await call();
-                } catch (err) {
-                    progress.changed = true;
-                    throw err;
-                }
-            },
-        };
-        return progress;
-    }
-
-    // A listing page's items as the SDK's own item listing gives them: files, then directories.
-    function pageItems(page) {
-        return [
-            ...page.segment.fileItems.map((item) => ({ kind: 'file', ...item })),
-            ...page.segment.directoryItems.map((item) => ({ kind: 'directory', ...item })),
-        ];
-    }
-
-    // Lists a directory for a multi-step action page by page. After close it stops before the next
-    // item and before requesting another page; a page without a continuation token ends the
-    // listing. Each page request runs with the request deadline (SEC-AZST-08); close does not
-    // abort it.
-    async function* listForAction(directoryClient, progress, timeoutMs) {
-        const pages = safety.pagedListing(timeoutMs, null, (abortSignal) =>
-            directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
-        );
-        try {
-            for (;;) {
-                const { value: page } = await pages.next();
-                for (const item of pageItems(page)) {
-                    progress.boundary();
-                    yield item;
-                }
-                if (!page.continuationToken) return;
-                progress.boundary();
-            }
-        } finally {
-            pages.release();
-        }
-    }
-
-    function fileHttpHeadersFromProperties(properties) {
-        const headers = {};
-        const mapping = {
-            fileContentType: properties.contentType || properties.fileContentType,
-            fileContentEncoding: properties.contentEncoding || properties.fileContentEncoding,
-            fileContentLanguage: properties.contentLanguage || properties.fileContentLanguage,
-            fileCacheControl: properties.cacheControl || properties.fileCacheControl,
-            fileContentDisposition:
-                properties.contentDisposition || properties.fileContentDisposition,
-        };
-        for (const [key, value] of Object.entries(mapping)) {
-            if (value !== undefined && value !== null && value !== '') headers[key] = value;
-        }
-        return headers;
-    }
-
-    // Once the destination file is created, close does not stop its range copies part-way (other
-    // failures still can). Every call runs with the request deadline (SEC-AZST-08).
-    async function copyFile(sourceFileClient, destinationFileClient, progress, request) {
-        const properties = await request((signal) =>
-            sourceFileClient.getProperties({ abortSignal: signal }),
-        );
-        progress.boundary();
-        const size = Number(properties.contentLength || 0);
-        const createOptions = {};
-        const headers = fileHttpHeadersFromProperties(properties);
-
-        if (Object.keys(headers).length > 0) createOptions.fileHttpHeaders = headers;
-        if (properties.metadata) createOptions.metadata = properties.metadata;
-
-        await progress.mutate(() =>
-            request((signal) =>
-                destinationFileClient.create(size, { ...createOptions, abortSignal: signal }),
-            ),
-        );
-        progress.changed = true;
-        for (let offset = 0; offset < size; offset += MAX_RANGE_SIZE) {
-            const count = Math.min(MAX_RANGE_SIZE, size - offset);
-            const buffer = await request((signal) =>
-                sourceFileClient.downloadToBuffer(offset, count, { abortSignal: signal }),
-            );
-            await request((signal) =>
-                destinationFileClient.uploadRange(buffer, offset, count, { abortSignal: signal }),
-            );
-        }
-    }
+    const {
+        createError,
+        getDirectoryClient,
+        ensureDirectory,
+        createProgress,
+        listForAction,
+        copyFile,
+    } = safety;
 
     // `context.maxDepth` bounds the levels below the copied directory (SEC-AZST-06); a deeper
     // subdirectory fails the copy with TOO_DEEP before it is created.
@@ -355,8 +201,12 @@ module.exports = function (RED) {
                 // The node may have closed while the share and paths were read.
                 if (closing) return finishClosed();
                 const shareName = safety.validateShareName(shareNameRaw);
-                const sourcePath = normalizeAzurePath(sourceRaw, 'Source path');
-                const destinationPath = normalizeAzurePath(destinationRaw, 'Destination path');
+                const sourcePath = safety.normalizePath(sourceRaw, 'Source path', {
+                    missingCode: 'PATH_MISSING',
+                });
+                const destinationPath = safety.normalizePath(destinationRaw, 'Destination path', {
+                    missingCode: 'PATH_MISSING',
+                });
                 // Neither the base directory itself nor anything outside it can be moved, copied
                 // or replaced.
                 safety.assertInsideBase(sourcePath, baseDirectory, 'Source path');

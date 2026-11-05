@@ -1,6 +1,6 @@
 'use strict';
 
-// The types the User ID offers in the editor (Phase 2.9). The email nodes check them before they
+// The types the User ID offers in the editor. The email nodes check them before they
 // evaluate the User ID.
 const TYPES = {
     userId: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],

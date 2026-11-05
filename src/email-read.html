@@ -25,6 +25,12 @@
                 },
             },
             downloadAttachments: { value: true },
+            output: {
+                value: 'emails',
+                required: true,
+                validate: RED.validators.typedInput('outputType'),
+            },
+            outputType: { value: 'msg' },
             timeoutMs: {
                 value: 120000,
                 validate: function (v) {
@@ -39,14 +45,32 @@
                     return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
                 },
             },
-            output: {
-                value: 'emails',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
-            },
-            outputType: { value: 'msg' },
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { timeoutMs: 120000, maxResponseSize: 100 };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             var currentFolderId = this.folderId || 'inbox';
             var currentFolderName = this.folderName || 'Inbox';
 
@@ -211,14 +235,7 @@
                     <i class="fa fa-list-ol"></i>
                     Email Count
                 </label>
-                <input
-                    type="number"
-                    id="node-input-limit"
-                    min="1"
-                    max="1000"
-                    step="1"
-                    placeholder="10"
-                />
+                <input type="number" id="node-input-limit" placeholder="10" />
             </div>
 
             <div class="form-row flex-checkbox-row">
@@ -231,8 +248,24 @@
         </fieldset>
 
         <fieldset class="node-red-fieldset">
-            <legend>Limits</legend>
+            <legend>Output</legend>
+            <div class="form-row">
+                <label for="node-input-output">
+                    <i class="fa fa-sign-out"></i>
+                    Target
+                </label>
+                <input type="text" id="node-input-output" />
+                <input type="hidden" id="node-input-outputType" />
+            </div>
+        </fieldset>
 
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-timeoutMs">
                     <i class="fa fa-clock-o"></i>
@@ -260,19 +293,7 @@
                     placeholder="100 (0 = no limit)"
                 />
             </div>
-        </fieldset>
-
-        <fieldset class="node-red-fieldset">
-            <legend>Output</legend>
-            <div class="form-row">
-                <label for="node-input-output">
-                    <i class="fa fa-sign-out"></i>
-                    Target
-                </label>
-                <input type="text" id="node-input-output" />
-                <input type="hidden" id="node-input-outputType" />
-            </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -293,22 +314,13 @@ Reads emails from an Azure user's selected Microsoft Graph mail folder using the
   The Microsoft Graph mail folder ID to read. Use **Load Folders** to retrieve all root and nested folders for a static User ID / Email. The selected Email Config must already be deployed.
 
 - **Email Count** _number_ \
-  The maximum number of emails to return (maps to OData `$top`): an integer from 1 to 1000, also from `msg.email.limit` (`INVALID_LIMIT`).
+  The maximum number of emails to return (maps to OData `$top`).
 
 - **Include Attachments** _boolean_ \
   If checked, requests the Graph API to expand and include file attachments in the response.
 
 - **Output to** _msg | flow | global_ \
   The destination property where the retrieved array of emails will be stored.
-
----
-
-
-### Limits and security
-
-- **Timeout (ms)** (default 120000, `0` = no limit) covers each Graph request, including reading the body (`REQUEST_TIMEOUT`). **Max Response (MiB)** (default 100, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). Redirects are refused.
-- A Mailbox from msg can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
-- Folder IDs `.` and `..` are refused (`INVALID_FOLDER_ID`). Folder loading in the editor follows Graph `nextLink`s only on `https://graph.microsoft.com` and stops after 500 requests, 32 levels, 10000 folders or 120 s.
 
 ---
 
@@ -345,5 +357,12 @@ Reads emails from an Azure user's selected Microsoft Graph mail folder using the
 
   - **msg.email.count** _number_ \
     The number of emails retrieved.
+
+### Advanced
+
+- **Timeout (ms)** (default 120000) covers each Graph request including its body (`REQUEST_TIMEOUT`); **Max Response (MiB)** (default 100) caps the response (`RESPONSE_TOO_LARGE`). `0` disables a limit. Redirects are refused.
+- A Mailbox from `msg`, `flow`, `global` or JSONata can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
+- **Email Count** and `msg.email.limit` must be an integer from 1 to 1000 (`INVALID_LIMIT`); folder IDs `.` and `..` are refused (`INVALID_FOLDER_ID`).
+- Folder loading follows Graph `nextLink`s only on `https://graph.microsoft.com` and stops after 500 requests, 32 levels, 10000 folders or 120 s.
 </script>
 <!-- @formatter:on -->

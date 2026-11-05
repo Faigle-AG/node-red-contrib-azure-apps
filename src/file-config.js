@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or requested.
 const TYPES = {
     serviceUrl: ['str', 'env'],
@@ -8,14 +8,7 @@ const TYPES = {
 
 module.exports = function (RED) {
     const { ShareServiceClient, StorageSharedKeyCredential } = require('@azure/storage-file-share');
-    const { DEFAULTS, parseLimit } = require('./lib/storage-safety');
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
+    const { DEFAULTS, parseLimit, createError } = require('./lib/storage-safety');
 
     function normalizeServiceUrl(value) {
         const input = String(value || '').trim();

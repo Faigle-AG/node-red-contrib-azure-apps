@@ -90,6 +90,30 @@
             );
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { baseDirectory: '' };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-shareName').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -219,9 +243,13 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Security</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-baseDirectory">
                     <i class="fa fa-folder-o"></i>
@@ -230,14 +258,10 @@
                 <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
             </div>
 
-            <div class="form-row form-help-row">
-                <label></label>
-                <div class="form-help">
-                    Warning: with Load from msg.file or a msg-typed path, the message can copy, move
-                    or delete any file in the share. Set a base directory to confine it.
-                </div>
+            <div class="form-tips">
+                Base directory confines paths from msg; empty allows the whole share.
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -255,12 +279,6 @@ Moves, renames, copies, or deletes a file inside one Azure Storage file share.
 - **Source Path**: source file path inside the share.
 - **Destination Path**: destination file path for Copy and Move / Rename.
 - **Create target directory**: creates missing destination parent directories.
-
-### Security
-
-- **Base directory**: optional share path. When set, the source and destination must lie below it (compared exactly, case-sensitive); other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
-
-**Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses which files are copied, moved, overwritten or deleted: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 
 ### Dynamic input
 
@@ -281,8 +299,7 @@ msg.file = {
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character; `?` would otherwise add query parameters to a move), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
-- `TIMEOUT`: a request took longer than the connection's request timeout.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
 - Azure SDK codes such as `ResourceNotFound` for a missing copy/move source.
 
 **delete** of a missing file succeeds with `msg.file.deleted = false`. When source and destination are the same, no storage call is made.
@@ -290,5 +307,10 @@ Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available;
 ### Example
 
 With **Load from msg.file** enabled: `msg.file = { action: 'copy', source: 'in/report.txt', destination: 'archive/report.txt', createDir: true }`.
+
+### Advanced
+
+- **Base directory**: optional share path. Source and destination must lie below it (compared exactly, case-sensitive), else `PATH_OUTSIDE_BASE` before any request. Empty allows the whole share.
+- **Warning**: with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses which files are copied, moved, overwritten or deleted: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 </script>
 <!-- @formatter:on -->

@@ -46,6 +46,30 @@
             return this.name || 'email - transfer';
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { timeoutMs: 120000, maxResponseSize: 16 };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             var currentDestinationId = this.destinationId || 'archive';
             var currentDestinationName = this.destinationName || 'Archive';
 
@@ -223,9 +247,13 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Limits</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-timeoutMs">
                     <i class="fa fa-clock-o"></i>
@@ -253,7 +281,7 @@
                     placeholder="16 (0 = no limit)"
                 />
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -277,13 +305,6 @@ Moves an email to a selected Microsoft Graph mail folder using the selected **Az
   The Microsoft Graph mail folder ID to which the message will be moved. Use the refresh button to retrieve all root and nested folders for a static User ID / Email.
 
 Folder loading in the editor requires a deployed **Email Config** whose **User ID / Email** uses the static `str` type. Dynamic account values cannot be resolved until the node receives a message.
-
-
-### Limits and security
-
-- **Timeout (ms)** (default 120000, `0` = no limit) covers each Graph request, including reading the body (`REQUEST_TIMEOUT`). **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). Redirects are refused.
-- A Mailbox from msg can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
-- Message IDs `.` and `..` are refused (`INVALID_MESSAGE_ID`). Folder loading in the editor follows Graph `nextLink`s only on `https://graph.microsoft.com` and stops after 500 requests, 32 levels, 10000 folders or 120 s.
 
 ---
 
@@ -323,5 +344,12 @@ Folder loading in the editor requires a deployed **Email Config** whose **User I
 
   - **msg.email.apiResponse** _object_ \
     The Microsoft Graph message object returned after the move operation.
+
+### Advanced
+
+- **Timeout (ms)** (default 120000) covers each Graph request including its body (`REQUEST_TIMEOUT`); **Max Response (MiB)** (default 16) caps the response (`RESPONSE_TOO_LARGE`). `0` disables a limit. Redirects are refused.
+- A Mailbox from `msg`, `flow`, `global` or JSONata can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
+- Message IDs `.` and `..` are refused (`INVALID_MESSAGE_ID`).
+- Folder loading follows Graph `nextLink`s only on `https://graph.microsoft.com` and stops after 500 requests, 32 levels, 10000 folders or 120 s.
 </script>
 <!-- @formatter:on -->

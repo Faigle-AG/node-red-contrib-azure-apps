@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or requested.
 const TYPES = {
     endpoint: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -28,29 +28,6 @@ module.exports = function (RED) {
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
     const API_VERSION = '2026-04-01';
-
-    function normalizeEndpoint(value) {
-        if (typeof value !== 'string' || !value.trim()) {
-            throw new Error('Azure AI Search endpoint is missing');
-        }
-
-        let endpoint;
-        try {
-            endpoint = new URL(value.trim());
-        } catch {
-            throw new Error('Azure AI Search endpoint must be a valid HTTPS URL');
-        }
-
-        if (endpoint.protocol !== 'https:') {
-            throw new Error('Azure AI Search endpoint must use HTTPS');
-        }
-        safety.rejectUserInfo(endpoint, 'Azure AI Search endpoint');
-
-        endpoint.search = '';
-        endpoint.hash = '';
-        endpoint.pathname = '/';
-        return endpoint.toString().replace(/\/+$/, '');
-    }
 
     function normalizeObject(value, label) {
         if (value === undefined || value === null || value === '') return {};
@@ -123,17 +100,6 @@ module.exports = function (RED) {
             if (text === 'false') return false;
         }
         throw new Error(`${label} must resolve to true or false`);
-    }
-
-    async function readResponseBody(response, options) {
-        const text = await safety.readBody(response, options);
-        if (!text) return {};
-
-        try {
-            return JSON.parse(text);
-        } catch {
-            return { message: text };
-        }
     }
 
     function invalidFilter(message) {
@@ -233,22 +199,6 @@ module.exports = function (RED) {
                 requestBody[key] = value;
             }
         }
-    }
-
-    function createHttpError(response, body) {
-        const serviceError = body && body.error;
-        const message =
-            (serviceError && (serviceError.message || serviceError.code)) ||
-            (body && body.message) ||
-            `Azure AI Search request failed with HTTP ${response.status}`;
-
-        const err = new Error(message);
-        err.name = 'AzureAiSearchError';
-        err.statusCode = response.status;
-        err.code = serviceError && serviceError.code;
-        err.details = body;
-        err.requestId = response.headers.get('x-ms-request-id');
-        return err;
     }
 
     function AzureAiSearchNode(config) {
@@ -394,7 +344,7 @@ module.exports = function (RED) {
                     msg,
                 );
 
-                const endpoint = normalizeEndpoint(endpointValue);
+                const endpoint = safety.searchEndpoint(endpointValue);
                 // An endpoint from runtime data must name an allowed host (SEC-AZAI-01).
                 safety.checkEndpointHost(new URL(endpoint), node.endpointType, {
                     service: 'search',
@@ -535,7 +485,7 @@ module.exports = function (RED) {
                     redirect: 'error',
                 });
 
-                const responseBody = await readResponseBody(response, {
+                const responseBody = await safety.readJsonBody(response, {
                     maxBytes,
                     signal: timeout.signal,
                     label: 'Azure AI Search response',
@@ -543,7 +493,13 @@ module.exports = function (RED) {
                 timeout.clear();
                 timeout = null;
                 if (closing) return finishClosed();
-                if (!response.ok) throw createHttpError(response, responseBody);
+                if (!response.ok)
+                    throw safety.searchHttpError(
+                        response,
+                        responseBody,
+                        'AzureAiSearchError',
+                        'Azure AI Search request',
+                    );
 
                 const documents = Array.isArray(responseBody.value) ? responseBody.value : [];
                 const outputValue = outputMode === 'response' ? responseBody : documents;

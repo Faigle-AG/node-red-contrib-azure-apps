@@ -544,9 +544,33 @@ function fakeConfigNode(service, options = {}) {
     };
 }
 
+// Loads node n1 (`worker` holds its type and settings, wired to helper node `out`) on share
+// 'share' of the fake service, with `modules` registered and `extraNodes` in the same tab.
+function loadOnFakeShare(helper, service, modules, worker, extraNodes = []) {
+    return helper.load(
+        [fakeConfigNode(service), ...modules],
+        [
+            { id: 'f1', type: 'tab' },
+            { id: 'cfg', type: 'azure-file-config' },
+            {
+                id: 'n1',
+                z: 'f1',
+                config: 'cfg',
+                shareName: 'share',
+                shareNameType: 'str',
+                wires: [['out']],
+                ...worker,
+            },
+            { id: 'out', z: 'f1', type: 'helper' },
+            ...extraNodes.map((node) => ({ z: 'f1', ...node })),
+        ],
+    );
+}
+
 module.exports = {
     FakeShareServiceClient,
     fakeConfigNode,
+    loadOnFakeShare,
     restError,
     FAKE_SAS_SIGNATURE,
     FAKE_BEARER_TOKEN,

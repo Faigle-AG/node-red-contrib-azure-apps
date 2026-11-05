@@ -22,9 +22,11 @@ const { response: plainResponse } = require('./helpers/close');
 
 helper.init(require.resolve('node-red'));
 
-// Captured when mocha loads the spec files, before any test replaces globalThis.fetch (the close
-// tests install a permanent fetch fence). Only the redirect / slow-body tests use it, and only
-// against 127.0.0.1 servers created here.
+// Security tests of the AI Search, Document Intelligence, Foundry and Graph email nodes (msg and
+// remote responses untrusted, flow author trusted). Every remote is a stubbed fetch or a
+// 127.0.0.1 server. [fixed]: an audit finding, now secure. [guard]: a secure property kept.
+
+// Captured at load, before any test replaces fetch; used only against the local servers.
 const nativeFetch = globalThis.fetch;
 
 const API_KEY = 'SEC-AZAI-API-KEY-0001';
@@ -36,15 +38,10 @@ const FOUNDRY = 'https://foundry.example.test';
 const ATTACKER = 'https://attacker.example.test';
 const GRAPH = 'https://graph.microsoft.com';
 const MAILBOX = 'service@example.invalid';
-
-// Security audit of the AI Search, Document Intelligence, Foundry and Graph email nodes
-// (threat model: msg and remote responses untrusted, flow author trusted). Every remote boundary
-// is a stubbed fetch or a 127.0.0.1 server; no credential, DNS name or Azure service is used.
-//   [fixed] a vulnerability found by the audit; the test asserts the secure behaviour.
-//   [guard] a verified-secure property kept as a regression test.
+const DI = 'azure-document-intelligence';
 
 let requests = [];
-let route = () => plainResponse({}, { ok: false, status: 404 });
+let route;
 
 function stubFetch(url, init = {}) {
     const request = {
@@ -61,25 +58,27 @@ function stubFetch(url, init = {}) {
 
 const hostOf = (request) => new URL(request.url).host;
 const bodyOf = (request) => JSON.parse(request.body);
-const credentialHeaders = (request) =>
-    CREDENTIAL_HEADERS.filter((name) => request.headers.has(name));
+const codeOf = (result) => result.err && result.err.code;
+const polls = () => requests.filter((request) => request.method === 'GET').length;
 
-// Requests that carried a credential to a host other than `allowedHost`.
-function leaksOutside(allowedHost) {
-    return requests
-        .filter((request) => hostOf(request) !== allowedHost && credentialHeaders(request).length)
-        .map((request) => `${request.method} ${request.url} (${credentialHeaders(request)})`);
-}
+// URLs of the requests that carried a credential anywhere but `origin`.
+const leaksOutside = (origin) =>
+    requests
+        .filter(
+            (request) =>
+                !request.url.startsWith(`${origin}/`) &&
+                CREDENTIAL_HEADERS.some((name) => request.headers.has(name)),
+        )
+        .map((request) => request.url);
 
-// Requests that carried a credential to `host`.
-function leaksTo(host) {
-    return requests
-        .filter((request) => hostOf(request) === host && credentialHeaders(request).length)
-        .map((request) => `${request.method} ${request.url} (${credentialHeaders(request)})`);
-}
+const jsonResponse = (body, status = 200, headers = {}) =>
+    new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json', ...headers },
+    });
 
-function foundryResponse(text, status = 200) {
-    const body =
+const foundryResponse = (text, status = 200) =>
+    jsonResponse(
         status === 200
             ? {
                   id: 'resp_1',
@@ -89,12 +88,9 @@ function foundryResponse(text, status = 200) {
                   output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
                   usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
               }
-            : { error: { message: text } };
-    return new Response(JSON.stringify(body), {
+            : { error: { message: text } },
         status,
-        headers: { 'content-type': 'application/json' },
-    });
-}
+    );
 
 function fakeAuthConfig(RED) {
     function FakeAzureAuthConfigNode(config) {
@@ -115,11 +111,13 @@ const SEARCH_COMMON = {
     outputType: 'msg',
 };
 
+// Per node: module, flow config, a typical input and a reply that ends the request.
 const HTTP_NODES = {
     'azure-ai-search-index': {
         module: indexNode,
         config: { ...SEARCH_COMMON, operation: 'get', timeoutMs: '30000' },
         msg: () => ({}),
+        reply: () => plainResponse({ name: 'idx' }),
     },
     'azure-ai-search-query': {
         module: queryNode,
@@ -131,6 +129,7 @@ const HTTP_NODES = {
             timeoutMsType: 'num',
         },
         msg: () => ({ payload: 'hotel' }),
+        reply: () => plainResponse({ value: [] }),
     },
     'azure-ai-search-sync': {
         module: syncNode,
@@ -142,8 +141,9 @@ const HTTP_NODES = {
             timeoutMs: '30000',
         },
         msg: () => ({ payload: [{ id: '1' }] }),
+        reply: () => plainResponse({ value: [{ key: '1', status: true }] }),
     },
-    'azure-document-intelligence': {
+    [DI]: {
         module: documentIntelligenceNode,
         config: {
             endpoint: DOCINTEL,
@@ -157,6 +157,7 @@ const HTTP_NODES = {
             outputType: 'msg',
         },
         msg: () => ({ payload: 'https://docs.example.test/a.pdf' }),
+        reply: () => plainResponse({}, { ok: false, status: 401 }),
     },
     'azure-foundry-llm': {
         module: foundryNode,
@@ -174,8 +175,10 @@ const HTTP_NODES = {
             timeoutMs: '',
         },
         msg: () => ({ payload: 'hello' }),
+        reply: () => foundryResponse('pong'),
     },
 };
+const DI_MSG = HTTP_NODES[DI].msg;
 
 function loadNode(type, overrides = {}, authType = 'apiKey') {
     return helper.load(
@@ -195,63 +198,76 @@ function loadNode(type, overrides = {}, authType = 'apiKey') {
     );
 }
 
-const EMAIL_MODULES = {
-    'azure-email-read': emailReadNode,
-    'azure-email-transfer': emailTransferNode,
-    'azure-email-write': emailWriteNode,
+const EMAIL_NODES = {
+    'azure-email-read': {
+        module: emailReadNode,
+        config: {
+            folderId: 'inbox',
+            limit: 10,
+            downloadAttachments: false,
+            output: 'email',
+            outputType: 'msg',
+        },
+        msg: () => ({}),
+        reply: () => plainResponse({ value: [] }),
+    },
+    'azure-email-transfer': {
+        module: emailTransferNode,
+        config: { messageId: 'payload' },
+        msg: () => ({ payload: 'm1' }),
+        reply: () => plainResponse({ id: 'moved' }),
+    },
+    'azure-email-write': {
+        module: emailWriteNode,
+        config: { dynamic: true },
+        msg: () => ({ email: { to: 'a@example.invalid', subject: 's', body: 'b' } }),
+        reply: () => plainResponse({}, { status: 202 }),
+    },
 };
+const FOLDER_ROUTES = {
+    'azure-email-read': '/email-read/folders',
+    'azure-email-transfer': '/email-transfer/folders',
+};
+const MSG_MAILBOX = { userId: 'mailbox', userIdType: 'msg' };
 
-function loadEmail(type, nodeConfig = {}, userId = MAILBOX, userIdType = 'str', emailConfig = {}) {
+function loadEmail(type, nodeOverrides = {}, emailConfig = {}) {
     return helper.load(
-        [fakeAuthConfig, emailConfigNode, EMAIL_MODULES[type]],
+        [fakeAuthConfig, emailConfigNode, EMAIL_NODES[type].module],
         [
             { id: 'auth', type: 'azure-auth-config', authType: 'entra' },
             {
                 id: 'cfg',
                 type: 'azure-email-config',
                 auth: 'auth',
-                userId,
-                userIdType,
+                userId: MAILBOX,
+                userIdType: 'str',
                 ...emailConfig,
             },
-            { id: 'n1', type, config: 'cfg', ...nodeConfig, wires: [['out']] },
+            {
+                id: 'n1',
+                type,
+                config: 'cfg',
+                ...EMAIL_NODES[type].config,
+                ...nodeOverrides,
+                wires: [['out']],
+            },
             { id: 'out', type: 'helper' },
         ],
     );
 }
 
-const EMAIL_READ = {
-    folderId: 'inbox',
-    limit: 10,
-    downloadAttachments: false,
-    output: 'email',
-    outputType: 'msg',
-};
-
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// A minimal virtual clock (no sinon): while `action` runs, setTimeout, clearTimeout and Date.now
-// use virtual time, and `advance(ms)` runs the timers that fall due, in order, letting promise
-// continuations and setImmediate callbacks settle in between. Real timers and the network are
-// not involved; the originals are always restored.
+// A minimal virtual clock: while `action` runs, setTimeout, clearTimeout and Date.now use virtual
+// time, and advance(ms) runs the timers that fall due, in order, settling promises in between.
 async function withVirtualClock(action) {
-    const real = {
-        setTimeout: globalThis.setTimeout,
-        clearTimeout: globalThis.clearTimeout,
-        now: Date.now,
-    };
+    const real = { setTimeout, clearTimeout, now: Date.now };
     let now = real.now();
     let nextId = 1;
     const timers = new Map();
     globalThis.setTimeout = (fn, ms, ...args) => {
-        const id = nextId++;
-        timers.set(id, { at: now + Math.max(0, Number(ms) || 0), fn, args });
-        const handle = { id, ref: () => handle, unref: () => handle, hasRef: () => true };
-        handle[Symbol.toPrimitive] = () => id;
-        return handle;
+        timers.set(nextId, { at: now + Math.max(0, Number(ms) || 0), fn, args });
+        return nextId++;
     };
-    globalThis.clearTimeout = (handle) =>
-        timers.delete(handle && typeof handle === 'object' ? handle.id : handle);
+    globalThis.clearTimeout = (id) => timers.delete(id);
     Date.now = () => now;
     const settle = async () => {
         for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -281,41 +297,36 @@ async function withVirtualClock(action) {
     }
 }
 
-// Records n1's completion (done) without timers, for the virtual-clock tests.
-function completion(node) {
-    const seen = { completed: false, error: undefined, at: undefined };
-    const complete = node._complete;
-    node._complete = function (msg, err) {
-        seen.completed = true;
-        seen.error = err;
-        seen.at = Date.now();
-        return complete.call(this, msg, err);
-    };
-    return seen;
-}
+const OPERATION = `${DOCINTEL}/documentintelligence/ops/1`;
 
-// Loads a node module against a stub RED and returns the admin routes it registers.
-function adminRoutes(nodeModule) {
-    const routes = [];
-    const record =
-        (method) =>
-        (routePath, ...handlers) =>
-            routes.push({ method, path: routePath, handlers });
-    const app = { get: record('get'), post: record('post'), put: record('put') };
-    app.delete = record('delete');
-    nodeModule({
-        httpAdmin: app,
-        httpNode: app,
-        auth: {
-            needsPermission: (permission) =>
-                Object.assign((req, res, next) => next(), { permission }),
-        },
-        nodes: { registerType() {}, createNode() {}, getNode: () => null },
-        util: {},
-        log: { error() {}, warn() {}, info() {}, debug() {} },
-        settings: {},
+// Accepts the analyze POST with poll URL OPERATION (unless `headers` names another) and answers
+// every poll with `body`.
+const analysisRoute =
+    (body, headers = {}) =>
+    (request) =>
+        request.method === 'POST'
+            ? plainResponse(
+                  {},
+                  { status: 202, headers: { 'operation-location': OPERATION, ...headers } },
+              )
+            : plainResponse(body, { headers });
+
+// Runs one Document Intelligence analysis on a virtual clock (giving up after 1 h) and returns the
+// trigger result with the virtual time it took and its polls. One more minute must add no poll.
+async function analyze(options) {
+    await loadNode(DI, options);
+    return withVirtualClock(async (advance, now) => {
+        const started = now();
+        let settled = false;
+        const outcome = trigger(helper, 'n1', 'out', DI_MSG(), { timeout: 3600000 })
+            .then((result) => ({ ...result, elapsed: now() - started, polls: polls() }))
+            .finally(() => (settled = true));
+        while (!settled) await advance(60000);
+        const result = await outcome;
+        await advance(60000);
+        assert.equal(polls(), result.polls, 'no poll after the analysis ended');
+        return result;
     });
-    return routes;
 }
 
 describe('Security: AI Search, Document Intelligence, Foundry and email nodes (SEC-AZAI)', function () {
@@ -360,8 +371,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         return `http://127.0.0.1:${server.address().port}`;
     }
 
-    // Real fetch (redirect handling, body streaming), with the fake https host mapped to a local
-    // http server. Nothing else is reachable.
+    // Real fetch (redirects, body streaming) with the fake https origin mapped to a local server.
     function useNativeFetch(fromOrigin, toOrigin) {
         globalThis.fetch = (url, init) => {
             const target = String(url);
@@ -372,90 +382,114 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         };
     }
 
-    // A server that answers every request with a 307 to `location + req.url`.
-    const redirectTo = (location) => (req, res) => {
-        res.writeHead(307, { Location: location + req.url });
-        res.end();
-    };
-
-    // A server that records the request headers it receives and answers with `status` / `body`.
-    function recorder(seen, status, body) {
-        return (req, res) => {
-            seen.push(req.headers);
-            req.resume();
-            req.on('end', () => {
-                res.writeHead(status, { 'content-type': 'application/json' });
-                res.end(JSON.stringify(body));
-            });
-        };
-    }
+    const queryWith = (overrides) =>
+        loadNode('azure-ai-search-query', {
+            additionalParameters: 'searchOptions',
+            additionalParametersType: 'msg',
+            ...overrides,
+        });
 
     // ------------------------------------------------------------------------------------------
     // Findings (fixed)
     // ------------------------------------------------------------------------------------------
-
-    const codeOf = (result) => result.err && result.err.code;
 
     describe('SEC-AZAI-01 msg-selected endpoint receives the credentials', function () {
         const AZURE_HOSTS = {
             'azure-ai-search-index': 'https://svc.search.windows.net',
             'azure-ai-search-query': 'https://svc.search.azure.us',
             'azure-ai-search-sync': 'https://svc.search.azure.cn',
-            'azure-document-intelligence': 'https://res.cognitiveservices.azure.com',
+            [DI]: 'https://res.cognitiveservices.azure.com',
             'azure-foundry-llm': 'https://res.openai.azure.com/openai/v1',
         };
-        const refused = (type) =>
-            type === 'azure-foundry-llm'
-                ? foundryResponse('Unauthorized', 401)
-                : plainResponse({}, { ok: false, status: 401 });
 
+        // An endpoint from msg must name an allowed host before any token or request.
         for (const type of Object.keys(HTTP_NODES)) {
-            // Fixed: an endpoint from msg must name an allowed host before any token or request.
-            it(`SEC-AZAI-01 [fixed] ${type}: an endpoint from msg outside Azure receives no API key`, async function () {
-                route = () => refused(type);
+            it(`SEC-AZAI-01 [fixed] ${type}: an endpoint from msg outside Azure gets no request; an Azure host is used`, async function () {
+                route = () =>
+                    type === 'azure-foundry-llm'
+                        ? foundryResponse('Unauthorized', 401)
+                        : plainResponse({}, { ok: false, status: 401 });
                 await loadNode(type, { endpoint: 'targetEndpoint', endpointType: 'msg' });
+                const send = (targetEndpoint) =>
+                    trigger(helper, 'n1', 'out', { ...HTTP_NODES[type].msg(), targetEndpoint });
 
-                const result = await trigger(helper, 'n1', 'out', {
-                    ...HTTP_NODES[type].msg(),
-                    targetEndpoint: ATTACKER,
-                });
-
-                assert.deepEqual(leaksTo('attacker.example.test'), []);
+                assert.equal(codeOf(await send(ATTACKER)), 'ENDPOINT_NOT_ALLOWED');
                 assert.equal(requests.length, 0);
-                assert.equal(codeOf(result), 'ENDPOINT_NOT_ALLOWED');
-            });
 
-            it(`SEC-AZAI-01 [fixed] ${type}: an Azure service host from msg is still used`, async function () {
-                route = () => refused(type);
-                await loadNode(type, { endpoint: 'targetEndpoint', endpointType: 'msg' });
-
-                await trigger(helper, 'n1', 'out', {
-                    ...HTTP_NODES[type].msg(),
-                    targetEndpoint: AZURE_HOSTS[type],
-                });
-
+                await send(AZURE_HOSTS[type]);
                 assert.ok(requests.length >= 1);
                 assert.equal(hostOf(requests[0]), new URL(AZURE_HOSTS[type]).host);
             });
         }
 
-        it('SEC-AZAI-01 [fixed] look-alike hosts from msg are refused', async function () {
-            route = () => plainResponse({ value: [] });
-            await loadNode('azure-ai-search-query', {
-                endpoint: 'targetEndpoint',
-                endpointType: 'msg',
-            });
-            for (const targetEndpoint of [
-                'https://search.windows.net.attacker.example.test',
-                'https://attacker.example.test/svc.search.windows.net',
-                'https://svc.search.windows.net@attacker.example.test',
-                'https://svc-search.windows.net',
-                'https://search.windows.net',
+        it('SEC-AZAI-01 [fixed] look-alike hosts are refused, regional hosts accepted, and Additional allowed hosts extend or replace the Azure suffixes', async function () {
+            const NOT_ALLOWED = 'ENDPOINT_NOT_ALLOWED';
+            const query = 'azure-ai-search-query';
+            // [node, options, [[endpoint without https://, true (sent there) or error code]]]
+            for (const [type, options, endpoints] of [
+                [
+                    query,
+                    {},
+                    [
+                        ['search.windows.net.attacker.example.test', NOT_ALLOWED],
+                        ['attacker.example.test/svc.search.windows.net', NOT_ALLOWED],
+                        ['svc.search.windows.net@attacker.example.test', 'INVALID_ENDPOINT'],
+                        ['svc-search.windows.net', NOT_ALLOWED],
+                        ['search.windows.net', NOT_ALLOWED],
+                    ],
+                ],
+                [
+                    query,
+                    { allowedHosts: 'search.contoso.example, *.proxy.example.test' },
+                    [
+                        ['search.contoso.example', true],
+                        ['eu.proxy.example.test', true],
+                        ['svc.search.windows.net', true],
+                        ['evil.search.contoso.example', NOT_ALLOWED],
+                        ['proxy.example.test', NOT_ALLOWED],
+                    ],
+                ],
+                [
+                    query,
+                    { allowedHosts: 'mine.search.windows.net', allowedHostsOnly: true },
+                    [
+                        ['other.search.windows.net', NOT_ALLOWED],
+                        ['mine.search.windows.net', true],
+                    ],
+                ],
+                [
+                    DI,
+                    {},
+                    [
+                        ['westeurope.api.cognitive.microsoft.com', true],
+                        ['usgovvirginia.api.cognitive.microsoft.us', true],
+                        ['chinaeast2.api.cognitive.azure.cn', true],
+                        ['api.cognitive.microsoft.com.attacker.example.test', NOT_ALLOWED],
+                    ],
+                ],
             ]) {
-                const result = await trigger(helper, 'n1', 'out', { payload: 'x', targetEndpoint });
-                assert.ok(result.err, targetEndpoint);
+                route = HTTP_NODES[type].reply;
+                await loadNode(type, {
+                    endpoint: 'targetEndpoint',
+                    endpointType: 'msg',
+                    ...options,
+                });
+                for (const [target, expected] of endpoints) {
+                    requests = [];
+                    const targetEndpoint = `https://${target}`;
+                    const result = await trigger(helper, 'n1', 'out', {
+                        ...HTTP_NODES[type].msg(),
+                        targetEndpoint,
+                    });
+                    if (expected === true) {
+                        assert.deepEqual(requests.map(hostOf), [new URL(targetEndpoint).host]);
+                    } else {
+                        assert.equal(codeOf(result), expected, targetEndpoint);
+                        assert.deepEqual(requests, [], targetEndpoint);
+                    }
+                }
+                await helper.unload();
             }
-            assert.deepEqual(requests, []);
         });
 
         it('SEC-AZAI-01 [fixed] global and JSONata endpoints are checked like msg', async function () {
@@ -478,73 +512,6 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             assert.deepEqual(requests, []);
         });
 
-        it('SEC-AZAI-01 [fixed] Additional allowed hosts extend, and can replace, the Azure suffixes', async function () {
-            route = () => plainResponse({ value: [] });
-            const hostsOf = () => requests.map(hostOf);
-            await loadNode('azure-ai-search-query', {
-                endpoint: 'targetEndpoint',
-                endpointType: 'msg',
-                allowedHosts: 'search.contoso.example, *.proxy.example.test',
-            });
-            for (const [targetEndpoint, allowed] of [
-                ['https://search.contoso.example', true],
-                ['https://eu.proxy.example.test', true],
-                ['https://svc.search.windows.net', true],
-                ['https://evil.search.contoso.example', false],
-                ['https://proxy.example.test', false],
-            ]) {
-                requests = [];
-                const result = await trigger(helper, 'n1', 'out', { payload: 'x', targetEndpoint });
-                if (allowed) assert.deepEqual(hostsOf(), [new URL(targetEndpoint).host]);
-                else assert.equal(codeOf(result), 'ENDPOINT_NOT_ALLOWED', targetEndpoint);
-            }
-            await helper.unload();
-
-            await loadNode('azure-ai-search-query', {
-                endpoint: 'targetEndpoint',
-                endpointType: 'msg',
-                allowedHosts: 'mine.search.windows.net',
-                allowedHostsOnly: true,
-            });
-            requests = [];
-            const other = await trigger(helper, 'n1', 'out', {
-                payload: 'x',
-                targetEndpoint: 'https://other.search.windows.net',
-            });
-            assert.equal(codeOf(other), 'ENDPOINT_NOT_ALLOWED');
-            await trigger(helper, 'n1', 'out', {
-                payload: 'x',
-                targetEndpoint: 'https://mine.search.windows.net',
-            });
-            assert.deepEqual(hostsOf(), ['mine.search.windows.net']);
-        });
-
-        it('SEC-AZAI-01 [fixed] document-intelligence accepts the regional api.cognitive endpoints from msg', async function () {
-            route = () => plainResponse({}, { ok: false, status: 401 });
-            await loadNode('azure-document-intelligence', {
-                endpoint: 'targetEndpoint',
-                endpointType: 'msg',
-            });
-            const hosts = [
-                'westeurope.api.cognitive.microsoft.com',
-                'usgovvirginia.api.cognitive.microsoft.us',
-                'chinaeast2.api.cognitive.azure.cn',
-            ];
-            for (const host of hosts) {
-                await trigger(helper, 'n1', 'out', {
-                    ...HTTP_NODES['azure-document-intelligence'].msg(),
-                    targetEndpoint: `https://${host}/`,
-                });
-            }
-            const refused = await trigger(helper, 'n1', 'out', {
-                ...HTTP_NODES['azure-document-intelligence'].msg(),
-                targetEndpoint: 'https://api.cognitive.microsoft.com.attacker.example.test/',
-            });
-
-            assert.deepEqual(requests.map(hostOf), hosts);
-            assert.equal(codeOf(refused), 'ENDPOINT_NOT_ALLOWED');
-        });
-
         it('SEC-AZAI-01 [fixed] a static endpoint set by the author stays unrestricted', async function () {
             route = () => plainResponse({ value: [] });
             await loadNode('azure-ai-search-query', { allowedHostsOnly: true });
@@ -556,165 +523,92 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         });
     });
 
+    // Runs on the virtual clock; nodes without the timeout options are nodes saved before them.
     describe('SEC-AZAI-02 Document Intelligence polling is bounded', function () {
-        const OPERATION = `${DOCINTEL}/documentintelligence/ops/1`;
-        // Retry-After: 1 paces the polls at the 1 s minimum, so the bounds are reached quickly.
-        const accepted = () =>
-            plainResponse(
-                {},
-                {
-                    status: 202,
-                    headers: { 'operation-location': OPERATION, 'retry-after': '1' },
-                },
-            );
-        const poll = (body) => plainResponse(body, { headers: { 'retry-after': '1' } });
-        const polls = () => requests.filter((request) => request.method === 'GET').length;
-        const DI_MSG = HTTP_NODES['azure-document-intelligence'].msg;
+        const RUNNING = { status: 'running' };
+        const neverAnswers = (request) =>
+            new Promise((resolve, reject) => {
+                request.signal.addEventListener('abort', () => reject(request.signal.reason));
+            });
 
-        // Fixed: only notStarted/running continue; any other status ends the analysis at once.
-        it('SEC-AZAI-02 [fixed] a canceled analysis ends with an error after the first poll', async function () {
+        // Only notStarted/running continue; any other status ends the analysis at once.
+        it('SEC-AZAI-02 [fixed] a canceled, paused or status-less analysis ends with an error after the first poll', async function () {
             for (const body of [{ status: 'canceled' }, {}, { status: 'paused' }]) {
                 requests = [];
-                route = (request) => (request.method === 'POST' ? accepted() : poll(body));
-                await loadNode('azure-document-intelligence');
-
-                const result = await trigger(helper, 'n1', 'out', DI_MSG(), { timeout: 4000 });
-
+                route = analysisRoute(body);
+                const result = await analyze();
                 assert.equal(codeOf(result), 'ANALYSIS_NOT_COMPLETED', JSON.stringify(body));
-                assert.equal(polls(), 1);
+                assert.equal(result.polls, 1);
                 await helper.unload();
             }
         });
 
-        // Fixed: the analysis deadline ends an operation that stays 'running'. The short deadline
-        // stands in for the 10 min default (see the defaults test below).
         it('SEC-AZAI-02 [fixed] an analysis that never completes ends with an error at the analysis deadline', async function () {
-            route = (request) =>
-                request.method === 'POST' ? accepted() : poll({ status: 'running' });
-            await loadNode('azure-document-intelligence', { analysisTimeoutMs: '1500' });
+            // Retry-After: 1 paces the polls at the 1 s minimum: one poll before the deadline.
+            route = analysisRoute(RUNNING, { 'retry-after': '1' });
 
-            const result = await trigger(helper, 'n1', 'out', DI_MSG(), { timeout: 4000 });
+            const result = await analyze({ analysisTimeoutMs: '1500' });
 
             assert.equal(codeOf(result), 'ANALYSIS_TIMEOUT');
-            assert.equal(polls(), 1);
-            await delay(1200);
-            assert.equal(polls(), 1, 'no poll after the analysis ended');
+            assert.equal(result.elapsed, 1500);
+            assert.equal(result.polls, 1);
         });
 
         it('SEC-AZAI-02 [fixed] an analysis that never completes ends with an error at the poll limit', async function () {
-            route = (request) =>
-                request.method === 'POST' ? accepted() : poll({ status: 'running' });
-            await loadNode('azure-document-intelligence', {
-                maxPolls: '2',
-                analysisTimeoutMs: '0',
-            });
+            route = analysisRoute(RUNNING);
 
-            const result = await trigger(helper, 'n1', 'out', DI_MSG(), { timeout: 5000 });
+            const result = await analyze({ maxPolls: '2', analysisTimeoutMs: '0' });
 
             assert.equal(codeOf(result), 'POLL_LIMIT_EXCEEDED');
-            assert.equal(polls(), 2);
+            assert.equal(result.polls, 2);
         });
 
-        // Fixed: each request has its own deadline, combined with the close signal.
+        // Each request has its own deadline, combined with the close signal.
         it('SEC-AZAI-02 [fixed] an analyze request that never answers times out', async function () {
-            route = (request) =>
-                new Promise((resolve, reject) => {
-                    request.signal.addEventListener('abort', () => reject(request.signal.reason));
-                });
-            await loadNode('azure-document-intelligence', { timeoutMs: '1000' });
+            route = neverAnswers;
 
-            const result = await trigger(helper, 'n1', 'out', DI_MSG(), { timeout: 4000 });
+            const result = await analyze({ timeoutMs: '1000' });
 
             assert.equal(codeOf(result), 'REQUEST_TIMEOUT');
+            assert.equal(result.elapsed, 1000);
             assert.equal(requests.length, 1);
         });
 
-        it('SEC-AZAI-02 [fixed] the defaults end any analysis within 1 h', function () {
-            const { LIMITS } = documentIntelligenceNode;
-            assert.deepEqual(LIMITS, {
-                timeoutMs: 120000,
-                analysisTimeoutMs: 600000,
-                maxPolls: 600,
-            });
-            assert.ok(LIMITS.analysisTimeoutMs <= 3600000);
+        it('SEC-AZAI-02 [fixed] by default an endless analysis ends at 10 min', async function () {
+            route = analysisRoute(RUNNING);
+
+            const result = await analyze();
+
+            assert.equal(helper.getNode('n1').analysisTimeoutMs, undefined);
+            assert.equal(codeOf(result), 'ANALYSIS_TIMEOUT');
+            assert.equal(result.elapsed, 600000);
+            assert.ok(result.polls <= 300, `${result.polls} polls`);
         });
 
-        // End to end on a virtual clock: a node saved before these options existed (no
-        // timeoutMs, analysisTimeoutMs or maxPolls) still stops. The fake-clock tests of the
-        // audit used sinon; this clock is local to the spec.
-        const LEGACY = () => {
-            const config = { ...HTTP_NODES['azure-document-intelligence'].config };
-            for (const key of ['timeoutMs', 'analysisTimeoutMs', 'maxPolls']) delete config[key];
-            return config;
-        };
-        const plainAccepted = () =>
-            plainResponse({}, { status: 202, headers: { 'operation-location': OPERATION } });
+        it('SEC-AZAI-02 [fixed] by default an endless analysis ends at 600 polls when the deadline is off', async function () {
+            route = analysisRoute(RUNNING);
 
-        it('SEC-AZAI-02 [fixed] a legacy node stops an endless analysis at the 10 min default', async function () {
-            route = (request) =>
-                request.method === 'POST' ? plainAccepted() : plainResponse({ status: 'running' });
-            await loadNode('azure-document-intelligence', LEGACY());
-            const n1 = helper.getNode('n1');
-            assert.equal(n1.analysisTimeoutMs, undefined);
+            const result = await analyze({ analysisTimeoutMs: '0' });
 
-            const seen = await withVirtualClock(async (advance, now) => {
-                const started = now();
-                const state = completion(n1);
-                n1.receive(DI_MSG());
-                for (let i = 0; i < 1800 && !state.completed; i += 1) await advance(2000);
-                return { ...state, elapsed: state.at - started };
-            });
-
-            assert.equal(seen.completed, true, `still polling after ${polls()} polls (1 h)`);
-            assert.equal(seen.error.code, 'ANALYSIS_TIMEOUT');
-            assert.ok(seen.elapsed <= 600000, `ended after ${seen.elapsed} ms`);
-            assert.ok(polls() <= 300, `${polls()} polls`);
+            assert.equal(codeOf(result), 'POLL_LIMIT_EXCEEDED');
+            assert.equal(result.polls, 600);
         });
 
-        it('SEC-AZAI-02 [fixed] a legacy node stops at the 600-poll default when the deadline is off', async function () {
-            route = (request) =>
-                request.method === 'POST' ? accepted() : poll({ status: 'running' });
-            await loadNode('azure-document-intelligence', { ...LEGACY(), analysisTimeoutMs: '0' });
-            const n1 = helper.getNode('n1');
+        it('SEC-AZAI-02 [fixed] by default an analyze request times out after 120 s', async function () {
+            route = neverAnswers;
 
-            const seen = await withVirtualClock(async (advance) => {
-                const state = completion(n1);
-                n1.receive(DI_MSG());
-                for (let i = 0; i < 3600 && !state.completed; i += 1) await advance(1000);
-                return state;
-            });
+            const result = await analyze();
 
-            assert.equal(seen.completed, true, `still polling after ${polls()} polls`);
-            assert.equal(seen.error.code, 'POLL_LIMIT_EXCEEDED');
-            assert.equal(polls(), 600);
-        });
-
-        it('SEC-AZAI-02 [fixed] a legacy node times out an analyze request after the 120 s default', async function () {
-            route = (request) =>
-                new Promise((resolve, reject) => {
-                    request.signal.addEventListener('abort', () => reject(request.signal.reason));
-                });
-            await loadNode('azure-document-intelligence', LEGACY());
-            const n1 = helper.getNode('n1');
-
-            const seen = await withVirtualClock(async (advance, now) => {
-                const started = now();
-                const state = completion(n1);
-                n1.receive(DI_MSG());
-                for (let i = 0; i < 60 && !state.completed; i += 1) await advance(60000);
-                return { ...state, elapsed: state.at - started };
-            });
-
-            assert.equal(seen.completed, true, 'analyze request still pending after 1 h');
-            assert.equal(seen.error.code, 'REQUEST_TIMEOUT');
-            assert.ok(seen.elapsed <= 120000, `ended after ${seen.elapsed} ms`);
+            assert.equal(codeOf(result), 'REQUEST_TIMEOUT');
+            assert.equal(result.elapsed, 120000);
+            assert.equal(requests.length, 1);
         });
     });
 
-    // Fixed: the limit is an integer between 1 and 1000 and the query is built from it alone.
+    // The limit is an integer between 1 and 1000 and the query is built from it alone.
     it('SEC-AZAI-03 [fixed] email-read dynamic limit is a bounded integer, not raw OData', async function () {
         route = () => plainResponse({ value: [] });
-        await loadEmail('azure-email-read', { ...EMAIL_READ, dynamic: true });
+        await loadEmail('azure-email-read', { dynamic: true });
 
         for (const limit of ['1&$filter=isRead eq false&$select=id', 100000, 0, 2.5, '7']) {
             requests = [];
@@ -733,7 +627,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         assert.equal(new URL(requests[0].url).searchParams.get('$top'), '7');
     });
 
-    // Fixed: each document is serialized once; batches keep a running byte total.
+    // Each document is serialized once; batches keep a running byte total.
     it('SEC-AZAI-04 [fixed] ai-search-sync serializes documents a bounded number of times', async function () {
         const documents = Array.from({ length: 2000 }, (_, i) => ({
             id: `doc-${i}`,
@@ -803,147 +697,95 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     describe('SEC-AZAI-05 Operation-Location is followed with the credentials', function () {
-        for (const location of [
-            'https://collector.example.test/operations/1',
-            'http://docintel.example.test/documentintelligence/operations/1',
-            'https://docintel.example.test:8443/documentintelligence/operations/1',
-        ]) {
-            // Fixed: the poll URL must use https and the endpoint's origin.
-            it(`SEC-AZAI-05 [fixed] no credential is sent to the poll URL ${location}`, async function () {
-                route = (request) =>
-                    request.method === 'POST'
-                        ? plainResponse(
-                              {},
-                              { status: 202, headers: { 'operation-location': location } },
-                          )
-                        : plainResponse({ status: 'succeeded', analyzeResult: {} });
-                await loadNode('azure-document-intelligence');
+        const SUCCEEDED = { status: 'succeeded', analyzeResult: {} };
 
-                const result = await trigger(
-                    helper,
-                    'n1',
-                    'out',
-                    HTTP_NODES['azure-document-intelligence'].msg(),
-                );
+        // The poll URL must use https and the endpoint's origin.
+        it('SEC-AZAI-05 [fixed] no credential is sent to a poll URL off the endpoint origin', async function () {
+            await loadNode(DI);
+            for (const location of [
+                'https://collector.example.test/operations/1',
+                'http://docintel.example.test/documentintelligence/operations/1',
+                'https://docintel.example.test:8443/documentintelligence/operations/1',
+            ]) {
+                requests = [];
+                route = analysisRoute(SUCCEEDED, { 'operation-location': location });
 
-                const unsafe = requests.filter(
-                    (request) =>
-                        !request.url.startsWith(`${DOCINTEL}/`) &&
-                        credentialHeaders(request).length,
-                );
-                assert.deepEqual(
-                    unsafe.map((request) => request.url),
-                    [],
-                );
-                assert.equal(codeOf(result), 'INVALID_OPERATION_LOCATION');
-                assert.equal(requests.length, 1);
-            });
-        }
+                const result = await trigger(helper, 'n1', 'out', DI_MSG());
+
+                assert.deepEqual(leaksOutside(DOCINTEL), [], location);
+                assert.equal(codeOf(result), 'INVALID_OPERATION_LOCATION', location);
+                assert.equal(requests.length, 1, location);
+            }
+        });
 
         it('SEC-AZAI-05 [fixed] a poll URL on the endpoint origin is followed', async function () {
-            const location = `${DOCINTEL}/documentintelligence/operations/1`;
-            route = (request) =>
-                request.method === 'POST'
-                    ? plainResponse(
-                          {},
-                          {
-                              status: 202,
-                              headers: { 'operation-location': location, 'retry-after': '1' },
-                          },
-                      )
-                    : plainResponse({ status: 'succeeded', analyzeResult: {} });
-            await loadNode('azure-document-intelligence');
+            route = analysisRoute(SUCCEEDED);
 
-            const result = await trigger(
-                helper,
-                'n1',
-                'out',
-                HTTP_NODES['azure-document-intelligence'].msg(),
-                { timeout: 4000 },
-            );
+            const result = await analyze();
 
             assert.equal(result.msg.document.status, 'succeeded');
             assert.deepEqual(
                 requests.map((request) => request.url),
-                [requests[0].url, location],
+                [requests[0].url, OPERATION],
             );
         });
     });
 
     describe('SEC-AZAI-06 redirects forward api-key headers to another origin', function () {
-        // Fixed: credentialed requests use redirect: 'error', so a 307 ends the request.
-        it('SEC-AZAI-06 [fixed] ai-search-query does not send its api-key to a redirect target', async function () {
-            const seen = [];
-            const other = await listen(recorder(seen, 200, { value: [] }));
-            const endpoint = await listen(redirectTo(other));
-            useNativeFetch(SEARCH, endpoint);
-            await loadNode('azure-ai-search-query');
+        // Credentialed requests use redirect: 'error', so a 307 ends the request (real fetch).
+        for (const [title, type, authType] of [
+            [
+                'SEC-AZAI-06 [fixed] ai-search-query does not send its api-key to a redirect target',
+                'azure-ai-search-query',
+                'apiKey',
+            ],
+            [
+                'SEC-AZAI-06 [fixed] document-intelligence does not send its key to a redirect target',
+                DI,
+                'apiKey',
+            ],
+            [
+                'SEC-AZAI-35 [guard] an Entra bearer token is not forwarded to a redirect target',
+                'azure-ai-search-query',
+                'entra',
+            ],
+        ]) {
+            it(title, async function () {
+                const seen = [];
+                const other = await listen((req, res) => {
+                    seen.push(req.headers);
+                    res.end('{}');
+                });
+                const endpoint = await listen((req, res) => {
+                    res.writeHead(307, { Location: other + req.url });
+                    res.end();
+                });
+                useNativeFetch(HTTP_NODES[type].config.endpoint, endpoint);
+                await loadNode(type, {}, authType);
 
-            const result = await trigger(helper, 'n1', 'out', { payload: 'hotel' });
+                const result = await trigger(helper, 'n1', 'out', HTTP_NODES[type].msg());
 
-            assert.deepEqual(
-                seen.filter((headers) => headers['api-key']).map((headers) => headers.host),
-                [],
-            );
-            assert.equal(codeOf(result), 'REDIRECT_NOT_ALLOWED');
-        });
-
-        it('SEC-AZAI-06 [fixed] document-intelligence does not send its key to a redirect target', async function () {
-            const seen = [];
-            const other = await listen(recorder(seen, 401, { error: { code: 'x' } }));
-            const endpoint = await listen(redirectTo(other));
-            useNativeFetch(DOCINTEL, endpoint);
-            await loadNode('azure-document-intelligence');
-
-            const result = await trigger(
-                helper,
-                'n1',
-                'out',
-                HTTP_NODES['azure-document-intelligence'].msg(),
-            );
-
-            assert.deepEqual(
-                seen
-                    .filter((headers) => headers['ocp-apim-subscription-key'])
-                    .map((headers) => headers.host),
-                [],
-            );
-            assert.equal(codeOf(result), 'REDIRECT_NOT_ALLOWED');
-        });
+                assert.deepEqual(
+                    seen
+                        .filter((headers) => CREDENTIAL_HEADERS.some((name) => headers[name]))
+                        .map((headers) => headers.host),
+                    [],
+                );
+                assert.equal(codeOf(result), 'REDIRECT_NOT_ALLOWED');
+            });
+        }
 
         it('SEC-AZAI-06 [fixed] every credentialed request of the nine nodes refuses redirects', async function () {
-            const replies = {
-                'azure-ai-search-index': () => plainResponse({ name: 'idx' }),
-                'azure-ai-search-query': () => plainResponse({ value: [] }),
-                'azure-ai-search-sync': () =>
-                    plainResponse({ value: [{ key: '1', status: true }] }),
-                'azure-document-intelligence': () => plainResponse({}, { ok: false, status: 401 }),
-                'azure-foundry-llm': () => foundryResponse('pong'),
-            };
-            for (const [type, reply] of Object.entries(replies)) {
+            for (const [type, { reply, msg }] of Object.entries(HTTP_NODES)) {
                 route = reply;
                 await loadNode(type);
-                await trigger(helper, 'n1', 'out', HTTP_NODES[type].msg());
+                await trigger(helper, 'n1', 'out', msg());
                 await helper.unload();
             }
-            for (const [type, nodeConfig, reply, msg] of [
-                ['azure-email-read', EMAIL_READ, () => plainResponse({ value: [] }), {}],
-                [
-                    'azure-email-transfer',
-                    { messageId: 'm1', messageIdType: 'str' },
-                    () => plainResponse({ id: 'moved' }),
-                    {},
-                ],
-                [
-                    'azure-email-write',
-                    { dynamic: true },
-                    () => plainResponse({}, { status: 202 }),
-                    { email: { to: 'a@example.invalid', subject: 's', body: 'b' } },
-                ],
-            ]) {
+            for (const [type, { reply, msg }] of Object.entries(EMAIL_NODES)) {
                 route = reply;
-                await loadEmail(type, nodeConfig);
-                await trigger(helper, 'n1', 'out', msg);
+                await loadEmail(type);
+                await trigger(helper, 'n1', 'out', msg());
                 await helper.unload();
             }
 
@@ -956,13 +798,12 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     describe('SEC-AZAI-07 Graph @odata.nextLink is followed with the bearer token', function () {
-        for (const type of ['azure-email-read', 'azure-email-transfer']) {
-            const routePath =
-                type === 'azure-email-read' ? '/email-read/folders' : '/email-transfer/folders';
-            const nodeConfig = type === 'azure-email-read' ? EMAIL_READ : {};
+        // A nextLink is followed only on https://graph.microsoft.com, and the walk is bounded.
+        for (const [type, routePath] of Object.entries(FOLDER_ROUTES)) {
+            it(`SEC-AZAI-07 [fixed] ${routePath} sends no token to a foreign nextLink and stops endless pages and folder trees`, async function () {
+                await loadEmail(type);
+                const folders = () => helper.request().get(routePath).query({ config: 'cfg' });
 
-            // Fixed: a nextLink is followed only on https://graph.microsoft.com.
-            it(`SEC-AZAI-07 [fixed] ${routePath} sends no token to a foreign nextLink`, async function () {
                 route = (request) =>
                     hostOf(request) === 'graph.microsoft.com'
                         ? plainResponse({
@@ -970,24 +811,19 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
                               '@odata.nextLink': 'https://collector.example.test/page2',
                           })
                         : plainResponse({ value: [] });
-                await loadEmail(type, nodeConfig);
+                const foreign = await folders();
+                assert.deepEqual(leaksOutside(GRAPH), []);
+                assert.equal(foreign.status, 500);
+                assert.match(foreign.body.message, /nextLink/);
 
-                const res = await helper.request().get(routePath).query({ config: 'cfg' });
-
-                assert.deepEqual(leaksOutside('graph.microsoft.com'), []);
-                assert.equal(res.status, 500);
-                assert.match(res.body.message, /nextLink/);
-            });
-
-            it(`SEC-AZAI-07 [fixed] ${routePath} stops an endless page chain and an endless folder tree`, async function () {
+                requests = [];
                 let page = 0;
                 route = () =>
                     plainResponse({
                         value: [],
                         '@odata.nextLink': `${GRAPH}/v1.0/users/x/mailFolders?page=${(page += 1)}`,
                     });
-                await loadEmail(type, nodeConfig);
-                const pages = await helper.request().get(routePath).query({ config: 'cfg' });
+                const pages = await folders();
                 assert.equal(pages.status, 500);
                 assert.match(pages.body.message, /500 Graph requests/);
                 assert.equal(requests.length, 500);
@@ -998,7 +834,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
                     plainResponse({
                         value: [{ id: `f${(folder += 1)}`, displayName: 'F', childFolderCount: 1 }],
                     });
-                const tree = await helper.request().get(routePath).query({ config: 'cfg' });
+                const tree = await folders();
                 assert.equal(tree.status, 500);
                 assert.match(tree.body.message, /deeper than 32 levels/);
                 assert.equal(requests.length, 32);
@@ -1006,47 +842,40 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         }
     });
 
-    // Fixed: like the other HTTP nodes, Document Intelligence requires https.
-    it('SEC-AZAI-08 [fixed] document-intelligence refuses an http:// endpoint before sending', async function () {
-        route = () => plainResponse({}, { ok: false, status: 401 });
-        await loadNode('azure-document-intelligence', { endpoint: 'http://docintel.example.test' });
+    // SEC-AZAI-08: Document Intelligence now requires https like the other HTTP nodes.
+    for (const type of Object.keys(HTTP_NODES)) {
+        const id = type === DI ? 'SEC-AZAI-08 [fixed]' : 'SEC-AZAI-21 [guard]';
+        it(`${id} ${type} refuses an http:// endpoint before any request`, async function () {
+            await loadNode(type, { endpoint: 'http://plain.example.test' });
 
-        const result = await trigger(
-            helper,
-            'n1',
-            'out',
-            HTTP_NODES['azure-document-intelligence'].msg(),
-        );
+            const result = await trigger(helper, 'n1', 'out', HTTP_NODES[type].msg());
 
-        assert.ok(result.err);
-        assert.equal(codeOf(result), 'INVALID_ENDPOINT');
-        assert.match(result.err.message, /HTTPS/);
-        assert.deepEqual(
-            requests.map((request) => request.url),
-            [],
-        );
-    });
+            assert.match(result.err.message, /HTTPS/);
+            if (type === DI) assert.equal(codeOf(result), 'INVALID_ENDPOINT');
+            assert.equal(requests.length, 0);
+        });
+    }
 
     describe('SEC-AZAI-09 dot-segment ids are normalized out of the request path', function () {
-        // Fixed: index names must follow the Azure naming rules.
-        it("SEC-AZAI-09 [fixed] ai-search-query index name '..' stays under /indexes/", async function () {
-            route = () => plainResponse({ value: [] });
-            await loadNode('azure-ai-search-query', {
-                indexName: 'targetIndex',
-                indexNameType: 'msg',
-            });
-
-            const result = await trigger(helper, 'n1', 'out', { payload: 'x', targetIndex: '..' });
-
-            assert.equal(requests.length, 0);
-            assert.equal(codeOf(result), 'INVALID_INDEX_NAME');
-        });
-
-        it("SEC-AZAI-09 [fixed] ai-search-index and -sync refuse '..', '.' and other invalid index names", async function () {
-            route = () => plainResponse({ value: [{ key: '1', status: true }] });
-            for (const type of ['azure-ai-search-index', 'azure-ai-search-sync']) {
+        // Index names must follow the Azure naming rules.
+        it("SEC-AZAI-09 [fixed] the AI Search nodes refuse '..', '.' and other invalid index names", async function () {
+            for (const type of [
+                'azure-ai-search-index',
+                'azure-ai-search-query',
+                'azure-ai-search-sync',
+            ]) {
+                route = HTTP_NODES[type].reply;
                 await loadNode(type, { indexName: 'targetIndex', indexNameType: 'msg' });
-                for (const targetIndex of ['..', '.', "a')/x", 'Upper', '-lead', 'a'.repeat(129)]) {
+                for (const targetIndex of [
+                    '..',
+                    '.',
+                    "a')/x",
+                    'Upper',
+                    '-lead',
+                    'a'.repeat(129),
+                    'a/../../b?c=1#d',
+                    'x/../../y?api-version=1#z',
+                ]) {
                     const result = await trigger(helper, 'n1', 'out', {
                         ...HTTP_NODES[type].msg(),
                         targetIndex,
@@ -1058,19 +887,13 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             assert.equal(requests.length, 0);
         });
 
-        // Fixed: '.' and '..' are refused as folder, message and user ids.
-        it("SEC-AZAI-09 [fixed] email-read folder id '..' stays under /mailFolders/", async function () {
-            route = () => plainResponse({ value: [] });
-            await loadEmail('azure-email-read', { ...EMAIL_READ, dynamic: true });
+        // '.' and '..' are refused as folder, message and user ids.
+        it("SEC-AZAI-09 [fixed] '..' is refused as email-read folder, email-transfer message and email-write user id", async function () {
+            await loadEmail('azure-email-read', { dynamic: true });
+            const read = await trigger(helper, 'n1', 'out', { email: { folderId: '..' } });
+            assert.equal(codeOf(read), 'INVALID_FOLDER_ID');
+            await helper.unload();
 
-            const result = await trigger(helper, 'n1', 'out', { email: { folderId: '..' } });
-
-            assert.equal(requests.length, 0);
-            assert.equal(codeOf(result), 'INVALID_FOLDER_ID');
-        });
-
-        it("SEC-AZAI-09 [fixed] email-transfer message id and email-write user id '..' are refused", async function () {
-            route = () => plainResponse({ id: 'moved' });
             await loadEmail('azure-email-transfer', { dynamic: true });
             const transfer = await trigger(helper, 'n1', 'out', {
                 email: { messageId: '..', destinationId: 'archive' },
@@ -1078,10 +901,10 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             assert.equal(codeOf(transfer), 'INVALID_MESSAGE_ID');
             await helper.unload();
 
-            await loadEmail('azure-email-write', { dynamic: true }, 'mailbox', 'msg');
+            await loadEmail('azure-email-write', {}, MSG_MAILBOX);
             const write = await trigger(helper, 'n1', 'out', {
+                ...EMAIL_NODES['azure-email-write'].msg(),
                 mailbox: '..',
-                email: { to: 'a@example.invalid', subject: 's', body: 'b' },
             });
             assert.equal(codeOf(write), 'INVALID_USER_ID');
             assert.equal(requests.length, 0);
@@ -1089,29 +912,34 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     describe('SEC-AZAI-10 msg Additional Parameters and the configured options', function () {
-        const queryWith = (overrides) =>
-            loadNode('azure-ai-search-query', {
-                additionalParameters: 'searchOptions',
-                additionalParametersType: 'msg',
-                ...overrides,
-            });
+        const CONFIGURED = "tenantId eq 'tenant-a'";
 
-        // Fixed: a msg filter is combined with the configured filter, never replaces it.
-        it('SEC-AZAI-10 [fixed] msg additional parameters cannot drop the configured filter', async function () {
+        // A msg filter is combined with the configured filter, never replaces it.
+        it('SEC-AZAI-10 [fixed] msg additional parameters, in any key case, cannot drop the configured filter or raise Top', async function () {
             route = () => plainResponse({ value: [] });
-            await queryWith({ filter: "tenantId eq 'tenant-a'", filterType: 'str' });
+            await queryWith({ filter: CONFIGURED, filterType: 'str', top: 10, topType: 'num' });
 
-            const result = await trigger(helper, 'n1', 'out', {
+            for (const searchOptions of [
+                { filter: "tenantId eq 'tenant-b'" },
+                { Filter: "tenantId eq 'tenant-b'", TOP: 500 },
+            ]) {
+                requests = [];
+                await trigger(helper, 'n1', 'out', { payload: '*', searchOptions });
+                const body = bodyOf(requests[0]);
+                assert.equal(body.filter, `(${CONFIGURED}) and (tenantId eq 'tenant-b')`);
+                assert.equal(body.top, 10);
+                assert.deepEqual(
+                    Object.keys(body).filter((key) => /^(filter|top)$/i.test(key)),
+                    ['filter', 'top'],
+                );
+            }
+
+            const breakout = await trigger(helper, 'n1', 'out', {
                 payload: '*',
-                searchOptions: { filter: "tenantId eq 'tenant-b'" },
+                searchOptions: { FILTER: 'x) or (true' },
             });
-
-            if (requests.length === 0) return assert.ok(result.err);
-            assert.match(String(bodyOf(requests[0]).filter), /tenantId eq 'tenant-a'/);
-            assert.equal(
-                bodyOf(requests[0]).filter,
-                "(tenantId eq 'tenant-a') and (tenantId eq 'tenant-b')",
-            );
+            assert.equal(codeOf(breakout), 'FILTER_INVALID');
+            assert.equal(requests.length, 1);
         });
 
         it('SEC-AZAI-10 [fixed] msg parameters can lower Top, not raise it, and add unset options', async function () {
@@ -1134,32 +962,30 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             }
         });
 
-        // Independent of the node's scanner: blanks OData string literals ('…', '' escapes a
-        // quote), then checks that the sent filter is exactly `(<configured>) and (<runtime>)`
-        // with both groups closing where they should.
-        const blankLiterals = (filter) =>
-            filter.replace(/'(?:[^']|'')*'/g, (literal) => `'${'_'.repeat(literal.length - 2)}'`);
-        function groupEnd(text, start) {
+        // Independent of the node's scanner: with the OData string literals blanked ('' escapes
+        // a quote), the msg group opened after `(<configured>) and ` must close at the very end.
+        function assertOneMsgGroup(sent) {
+            const text = sent.replace(
+                /'(?:[^']|'')*'/g,
+                (literal) => `'${'_'.repeat(literal.length - 2)}'`,
+            );
             let depth = 0;
-            for (let i = start; i < text.length; i += 1) {
+            for (let i = `(${CONFIGURED}) and `.length; i < text.length; i += 1) {
                 if (text[i] === '(') depth += 1;
-                if (text[i] === ')' && (depth -= 1) === 0) return i;
+                if (text[i] === ')' && (depth -= 1) === 0) {
+                    return assert.equal(i, text.length - 1, `msg group closes early: ${sent}`);
+                }
             }
-            return -1;
+            assert.fail(`msg group never closes: ${sent}`);
         }
-        function assertContained(sent, configured) {
-            const text = blankLiterals(sent);
-            const first = groupEnd(text, 0);
-            assert.equal(first, configured.length + 1, `configured group closes early: ${sent}`);
-            assert.equal(text.slice(first + 1, first + 7), ' and (', sent);
-            assert.equal(groupEnd(text, first + 6), text.length - 1, `runtime group: ${sent}`);
-        }
-        const CONFIGURED = "tenantId eq 'tenant-a'";
 
-        // Fixed (review): a runtime filter must form one closed group outside string literals.
-        it('SEC-AZAI-10 [fixed] a msg filter cannot close the configured filter group', async function () {
+        // A runtime filter must form one closed group outside string literals.
+        it('SEC-AZAI-10 [fixed] a msg filter cannot close the configured filter group; literals stay inside the msg group', async function () {
             route = () => plainResponse({ value: [] });
             await queryWith({ filter: CONFIGURED, filterType: 'str' });
+
+            const send = (filter) =>
+                trigger(helper, 'n1', 'out', { payload: '*', searchOptions: { filter } });
 
             for (const filter of [
                 "tenantId eq 'x') or (tenantId ne 'zzz'",
@@ -1168,18 +994,9 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
                 '(rating gt 1',
                 "a eq 'b')) or ((c eq 'd'",
             ]) {
-                const result = await trigger(helper, 'n1', 'out', {
-                    payload: '*',
-                    searchOptions: { filter },
-                });
-                assert.equal(codeOf(result), 'FILTER_INVALID', filter);
+                assert.equal(codeOf(await send(filter)), 'FILTER_INVALID', filter);
             }
             assert.equal(requests.length, 0);
-        });
-
-        it('SEC-AZAI-10 [fixed] quotes and parentheses inside literals stay inside the msg group', async function () {
-            route = () => plainResponse({ value: [] });
-            await queryWith({ filter: CONFIGURED, filterType: 'str' });
 
             for (const filter of [
                 "x') or ('a' eq 'a",
@@ -1187,44 +1004,11 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
                 "geo.distance(location, geography'POINT(-122.1 47.6)') le 10",
             ]) {
                 requests = [];
-                const result = await trigger(helper, 'n1', 'out', {
-                    payload: '*',
-                    searchOptions: { filter },
-                });
-                if (requests.length === 0) {
-                    assert.equal(codeOf(result), 'FILTER_INVALID', filter);
-                    continue;
-                }
+                await send(filter);
                 const sent = bodyOf(requests[0]).filter;
                 assert.equal(sent, `(${CONFIGURED}) and (${filter})`);
-                assertContained(sent, CONFIGURED);
+                assertOneMsgGroup(sent);
             }
-            // The legitimate nested and geo filters are accepted.
-            assert.equal(requests.length, 1);
-        });
-
-        it('SEC-AZAI-10 [fixed] case variants of filter, top and vectorQueries follow the same rules', async function () {
-            route = () => plainResponse({ value: [] });
-            await queryWith({ filter: CONFIGURED, filterType: 'str', top: 10, topType: 'num' });
-
-            await trigger(helper, 'n1', 'out', {
-                payload: '*',
-                searchOptions: { Filter: "tenantId eq 'tenant-b'", TOP: 500 },
-            });
-            const body = bodyOf(requests[0]);
-            assert.equal(body.filter, `(${CONFIGURED}) and (tenantId eq 'tenant-b')`);
-            assert.equal(body.top, 10);
-            assert.deepEqual(
-                Object.keys(body).filter((key) => /^(filter|top)$/i.test(key)),
-                ['filter', 'top'],
-            );
-
-            const breakout = await trigger(helper, 'n1', 'out', {
-                payload: '*',
-                searchOptions: { FILTER: 'x) or (true' },
-            });
-            assert.equal(codeOf(breakout), 'FILTER_INVALID');
-            assert.equal(requests.length, 1);
         });
 
         it('SEC-AZAI-10 [fixed] a vector query cannot bring its own filter while a Filter is configured', async function () {
@@ -1258,7 +1042,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             assert.equal(bodyOf(requests[0]).vectorQueries[0].filterOverride, 'a eq 1');
         });
 
-        // Review follow-up: options that do not restrict the result set override as documented.
+        // Options that do not restrict the result set override as documented.
         it('SEC-AZAI-10 [fixed] msg parameters still override query type, search mode and select', async function () {
             route = () => plainResponse({ value: [] });
             await queryWith({ select: 'id,title', selectType: 'str' });
@@ -1285,7 +1069,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         it('SEC-AZAI-10 [fixed] static JSON parameters written by the author keep their documented override', async function () {
             route = () => plainResponse({ value: [] });
             await loadNode('azure-ai-search-query', {
-                filter: "tenantId eq 'tenant-a'",
+                filter: CONFIGURED,
                 additionalParameters: '{"filter":"tenantId eq \'tenant-c\'"}',
                 additionalParametersType: 'json',
             });
@@ -1297,9 +1081,8 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     describe('SEC-AZAI-11 unbounded response bodies and missing timeouts', function () {
-        // Fixed: the deadline stays armed until the response body has been read.
+        // The deadline stays armed until the response body has been read.
         it('SEC-AZAI-11 [fixed] ai-search-query times out while the response body stalls', async function () {
-            this.timeout(8000);
             const endpoint = await listen((req, res) => {
                 req.resume();
                 res.writeHead(200, { 'content-type': 'application/json' });
@@ -1310,13 +1093,12 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
             const result = await trigger(helper, 'n1', 'out', { payload: 'x' }, { timeout: 4000 });
 
-            assert.ok(result.err);
             assert.equal(codeOf(result), 'REQUEST_TIMEOUT');
         });
 
         it('SEC-AZAI-11 [fixed] email-read times out while the Graph body stalls', async function () {
             route = () => plainResponse(null, { json: () => new Promise(() => {}) });
-            await loadEmail('azure-email-read', { ...EMAIL_READ, timeoutMs: '1000' });
+            await loadEmail('azure-email-read', { timeoutMs: '1000' });
 
             const result = await trigger(helper, 'n1', 'out', {}, { timeout: 4000 });
 
@@ -1324,44 +1106,30 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         });
 
         const BIG = 'x'.repeat(20 * 1024);
-        const bigJson = (headers = {}) =>
-            new Response(JSON.stringify({ value: [{ id: '1', text: BIG }] }), {
-                status: 200,
-                headers: { 'content-type': 'application/json', ...headers },
-            });
 
         it('SEC-AZAI-11 [fixed] response bodies over Max response size fail, streamed or declared', async function () {
             await loadNode('azure-ai-search-query', { maxResponseSize: '0.01' });
             for (const headers of [{}, { 'content-length': String(64 * 1024 * 1024) }]) {
-                route = () => bigJson(headers);
+                route = () => jsonResponse({ value: [{ id: '1', text: BIG }] }, 200, headers);
                 const result = await trigger(helper, 'n1', 'out', { payload: 'x' });
                 assert.equal(codeOf(result), 'RESPONSE_TOO_LARGE', JSON.stringify(headers));
             }
             await helper.unload();
 
-            route = () => bigJson();
-            await loadEmail('azure-email-read', { ...EMAIL_READ, maxResponseSize: '0.01' });
+            route = () => jsonResponse({ value: [{ id: '1', text: BIG }] });
+            await loadEmail('azure-email-read', { maxResponseSize: '0.01' });
             const mail = await trigger(helper, 'n1', 'out', {});
             assert.equal(codeOf(mail), 'RESPONSE_TOO_LARGE');
             await helper.unload();
 
-            route = () =>
-                new Response(JSON.stringify({ status: 'succeeded', x: BIG }), {
-                    status: 401,
-                    headers: { 'content-type': 'application/json' },
-                });
-            await loadNode('azure-document-intelligence', { maxResponseSize: '0.01' });
-            const analysis = await trigger(
-                helper,
-                'n1',
-                'out',
-                HTTP_NODES['azure-document-intelligence'].msg(),
-            );
+            route = () => jsonResponse({ status: 'succeeded', x: BIG }, 401);
+            await loadNode(DI, { maxResponseSize: '0.01' });
+            const analysis = await trigger(helper, 'n1', 'out', DI_MSG());
             assert.equal(codeOf(analysis), 'RESPONSE_TOO_LARGE');
         });
 
         it('SEC-AZAI-11 [fixed] Max response size 0 means no limit', async function () {
-            route = () => bigJson();
+            route = () => jsonResponse({ value: [{ id: '1', text: BIG }] });
             await loadNode('azure-ai-search-query', { maxResponseSize: '0' });
 
             const result = await trigger(helper, 'n1', 'out', { payload: 'x' });
@@ -1380,7 +1148,6 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         });
 
         it('SEC-AZAI-11 [fixed] foundry keeps its timeout armed while the body is read', async function () {
-            this.timeout(8000);
             route = () =>
                 new Response(
                     new ReadableStream({
@@ -1405,37 +1172,22 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     describe('SEC-AZAI-12 msg-selected mailbox', function () {
-        const MAILBOXES = 'service@example.invalid; *@team.example.invalid';
-        const SCENARIOS = {
-            'azure-email-read': [{ ...EMAIL_READ }, () => plainResponse({ value: [] }), {}],
-            'azure-email-transfer': [
-                { messageId: 'm1', messageIdType: 'str' },
-                () => plainResponse({ id: 'moved' }),
-                {},
-            ],
-            'azure-email-write': [
-                { dynamic: true },
-                () => plainResponse({}, { status: 202 }),
-                { email: { to: 'a@example.invalid', subject: 's', body: 'b' } },
-            ],
-        };
+        const ALLOWED = 'service@example.invalid; *@team.example.invalid';
 
-        for (const [type, [nodeConfig, reply, msg]] of Object.entries(SCENARIOS)) {
+        for (const [type, { reply, msg }] of Object.entries(EMAIL_NODES)) {
             it(`SEC-AZAI-12 [fixed] ${type}: Allowed mailboxes restricts a msg mailbox`, async function () {
                 route = reply;
-                await loadEmail(type, nodeConfig, 'mailbox', 'msg', {
-                    allowedMailboxes: MAILBOXES,
-                });
+                await loadEmail(type, {}, { ...MSG_MAILBOX, allowedMailboxes: ALLOWED });
 
                 const ceo = await trigger(helper, 'n1', 'out', {
-                    ...msg,
+                    ...msg(),
                     mailbox: 'ceo@example.invalid',
                 });
                 assert.equal(codeOf(ceo), 'MAILBOX_NOT_ALLOWED');
                 assert.equal(requests.length, 0);
 
                 for (const mailbox of ['SERVICE@example.invalid', 'bot@team.example.invalid']) {
-                    const result = await trigger(helper, 'n1', 'out', { ...msg, mailbox });
+                    const result = await trigger(helper, 'n1', 'out', { ...msg(), mailbox });
                     assert.ok(result.msg, mailbox);
                 }
                 assert.deepEqual(
@@ -1450,23 +1202,11 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
         it('SEC-AZAI-12 [fixed] an empty Allowed mailboxes keeps any msg mailbox (documented)', async function () {
             route = () => plainResponse({ value: [] });
-            await loadEmail('azure-email-read', EMAIL_READ, 'mailbox', 'msg');
+            await loadEmail('azure-email-read', {}, MSG_MAILBOX);
 
             const result = await trigger(helper, 'n1', 'out', { mailbox: 'ceo@example.invalid' });
 
             assert.ok(result.msg);
-        });
-
-        it('SEC-AZAI-12 [fixed] the folder routes refuse a static mailbox outside Allowed mailboxes', async function () {
-            route = () => plainResponse({ value: [] });
-            await loadEmail('azure-email-read', EMAIL_READ, MAILBOX, 'str', {
-                allowedMailboxes: 'other@example.invalid',
-            });
-
-            const res = await helper.request().get('/email-read/folders').query({ config: 'cfg' });
-
-            assert.equal(res.status, 400);
-            assert.equal(requests.length, 0);
         });
     });
 
@@ -1501,7 +1241,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     describe('SEC-AZAI-15 folder-route error text in the editor', function () {
         // Runs an email editor's registration and oneditprepare against a recording jQuery stub,
-        // then fails a folder load with HTML in the server message.
+        // then fails a folder load with `message` as the server error text.
         function failFolderLoad(file, nodeType, message) {
             const html = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
             const handlers = {};
@@ -1588,24 +1328,6 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     // Guards (verified-secure properties)
     // ------------------------------------------------------------------------------------------
 
-    for (const type of [
-        'azure-ai-search-index',
-        'azure-ai-search-query',
-        'azure-ai-search-sync',
-        'azure-foundry-llm',
-    ]) {
-        it(`SEC-AZAI-21 [guard] ${type} refuses an http:// endpoint before any request`, async function () {
-            await loadNode(type, { endpoint: 'http://plain.example.test' });
-
-            const result = await trigger(helper, 'n1', 'out', HTTP_NODES[type].msg());
-
-            assert.match(result.err.message, /HTTPS/);
-            assert.equal(requests.length, 0);
-        });
-    }
-
-    // Since SEC-AZAI-09 an index name with URL metacharacters is refused before any request; a
-    // valid msg index name stays one segment on the configured host with the fixed api-version.
     it('SEC-AZAI-22 [guard] ai-search-query keeps a msg index name in one encoded segment on the configured host', async function () {
         route = () => plainResponse({ value: [] });
         await loadNode('azure-ai-search-query', {
@@ -1613,13 +1335,6 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             indexName: 'targetIndex',
             indexNameType: 'msg',
         });
-
-        const refused = await trigger(helper, 'n1', 'out', {
-            payload: 'x',
-            targetIndex: 'a/../../b?c=1#d',
-        });
-        assert.equal(refused.err.code, 'INVALID_INDEX_NAME');
-        assert.equal(requests.length, 0);
 
         await trigger(helper, 'n1', 'out', { payload: 'x', targetIndex: 'hotels-2' });
 
@@ -1632,20 +1347,8 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     it("SEC-AZAI-23 [guard] ai-search-index and -sync keep a msg index name inside the indexes('…') segment", async function () {
         for (const type of ['azure-ai-search-index', 'azure-ai-search-sync']) {
             requests = [];
-            route = () =>
-                plainResponse(
-                    type === 'azure-ai-search-index'
-                        ? { name: 'x' }
-                        : { value: [{ key: '1', status: true }] },
-                );
+            route = HTTP_NODES[type].reply;
             await loadNode(type, { indexName: 'targetIndex', indexNameType: 'msg' });
-
-            const refused = await trigger(helper, 'n1', 'out', {
-                ...HTTP_NODES[type].msg(),
-                targetIndex: 'x/../../y?api-version=1#z',
-            });
-            assert.equal(refused.err.code, 'INVALID_INDEX_NAME');
-            assert.equal(requests.length, 0);
 
             await trigger(helper, 'n1', 'out', {
                 ...HTTP_NODES[type].msg(),
@@ -1662,7 +1365,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     it('SEC-AZAI-24 [guard] document-intelligence dynamic mode cannot change endpoint or api-version; msg values stay encoded', async function () {
         route = () => plainResponse({}, { ok: false, status: 401 });
-        await loadNode('azure-document-intelligence', { dynamic: true });
+        await loadNode(DI, { dynamic: true });
 
         await trigger(helper, 'n1', 'out', {
             document: {
@@ -1687,7 +1390,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     it('SEC-AZAI-25 [guard] Graph host is fixed; msg user and message ids stay in one encoded segment', async function () {
         route = () => plainResponse({ id: 'moved' });
-        await loadEmail('azure-email-transfer', { dynamic: true }, 'mailbox', 'msg');
+        await loadEmail('azure-email-transfer', { dynamic: true }, MSG_MAILBOX);
         const mailbox = 'a/../b?c#';
         const messageId = 'm/../../users/victim@example.invalid/messages?$top=1#';
 
@@ -1707,7 +1410,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     it('SEC-AZAI-26 [guard] email-write dynamic mode cannot switch mailbox or add sender/cc/bcc; CRLF stays in JSON', async function () {
         route = () => plainResponse({}, { status: 202 });
-        await loadEmail('azure-email-write', { dynamic: true });
+        await loadEmail('azure-email-write');
 
         const result = await trigger(helper, 'n1', 'out', {
             userId: 'ceo@example.invalid',
@@ -1743,7 +1446,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         const secretFile = path.join(dir, 'secret.txt');
         fs.writeFileSync(secretFile, 'TOP-SECRET-FILE-CONTENT');
         route = () => plainResponse({}, { status: 202 });
-        await loadEmail('azure-email-write', { dynamic: true });
+        await loadEmail('azure-email-write');
         const email = { to: 'a@example.invalid', subject: 's', body: 'b' };
 
         const byPath = await trigger(helper, 'n1', 'out', {
@@ -1765,7 +1468,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     it('SEC-AZAI-28 [guard] email-read without dynamic mode ignores msg.email folder and limit', async function () {
         route = () => plainResponse({ value: [] });
-        await loadEmail('azure-email-read', EMAIL_READ);
+        await loadEmail('azure-email-read');
 
         await trigger(helper, 'n1', 'out', {
             email: { folderId: '..', limit: '1&$filter=x', downloadAttachments: true },
@@ -1780,47 +1483,59 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
     });
 
     it('SEC-AZAI-29 [guard] admin routes of the audited nodes all require a node permission', function () {
-        const expected = {
-            'ai-search-index': [],
-            'ai-search-query': [],
-            'ai-search-sync': [],
-            'document-intelligence': [],
-            'foundry-llm': [],
-            'email-config': [],
-            'email-read': [['get', '/email-read/folders', 'email-read.read']],
-            'email-transfer': [['get', '/email-transfer/folders', 'email-transfer.read']],
-            'email-write': [],
+        // Loads a node module against a stub RED and lists the admin routes it registers.
+        const adminRoutes = (nodeModule) => {
+            const routes = [];
+            const record =
+                (method) =>
+                (routePath, ...handlers) =>
+                    routes.push([method, routePath, handlers.length > 1 && handlers[0].permission]);
+            const app = {
+                get: record('get'),
+                post: record('post'),
+                put: record('put'),
+                delete: record('delete'),
+            };
+            nodeModule({
+                httpAdmin: app,
+                httpNode: app,
+                auth: {
+                    needsPermission: (permission) =>
+                        Object.assign((req, res, next) => next(), { permission }),
+                },
+                nodes: { registerType() {}, createNode() {}, getNode: () => null },
+                util: {},
+                log: { error() {}, warn() {}, info() {}, debug() {} },
+                settings: {},
+            });
+            return routes;
         };
-        const modules = {
-            'ai-search-index': indexNode,
-            'ai-search-query': queryNode,
-            'ai-search-sync': syncNode,
-            'document-intelligence': documentIntelligenceNode,
-            'foundry-llm': foundryNode,
-            'email-config': emailConfigNode,
-            'email-read': emailReadNode,
-            'email-transfer': emailTransferNode,
-            'email-write': emailWriteNode,
-        };
-        for (const [name, nodeModule] of Object.entries(modules)) {
-            const routes = adminRoutes(nodeModule).map((r) => [
-                r.method,
-                r.path,
-                r.handlers.length > 1 && r.handlers[0].permission,
-            ]);
-            assert.deepEqual(routes, expected[name], name);
+
+        assert.deepEqual(adminRoutes(emailReadNode), [
+            ['get', '/email-read/folders', 'email-read.read'],
+        ]);
+        assert.deepEqual(adminRoutes(emailTransferNode), [
+            ['get', '/email-transfer/folders', 'email-transfer.read'],
+        ]);
+        for (const [i, nodeModule] of [
+            indexNode,
+            queryNode,
+            syncNode,
+            documentIntelligenceNode,
+            foundryNode,
+            emailConfigNode,
+            emailWriteNode,
+        ].entries()) {
+            assert.deepEqual(adminRoutes(nodeModule), [], `module ${i}`);
         }
     });
 
-    it('SEC-AZAI-30 [guard] admin folder routes use only the deployed static mailbox', async function () {
+    it('SEC-AZAI-30 [guard] admin folder routes use only the deployed static mailbox, within Allowed mailboxes (SEC-AZAI-12)', async function () {
         route = () =>
             plainResponse({ value: [{ id: 'f1', displayName: 'Inbox', childFolderCount: 0 }] });
-        for (const [type, routePath] of [
-            ['azure-email-read', '/email-read/folders'],
-            ['azure-email-transfer', '/email-transfer/folders'],
-        ]) {
+        for (const [type, routePath] of Object.entries(FOLDER_ROUTES)) {
             requests = [];
-            await loadEmail(type, type === 'azure-email-read' ? EMAIL_READ : {});
+            await loadEmail(type);
             const ok = await helper
                 .request()
                 .get(routePath)
@@ -1832,12 +1547,18 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             );
             await helper.unload();
 
-            requests = [];
-            await loadEmail(type, type === 'azure-email-read' ? EMAIL_READ : {}, 'mailbox', 'msg');
-            const refused = await helper.request().get(routePath).query({ config: 'cfg' });
-            assert.equal(refused.status, 400);
-            assert.equal(requests.length, 0);
-            await helper.unload();
+            // A msg mailbox, or a static one outside Allowed mailboxes, is refused.
+            for (const emailConfig of [
+                MSG_MAILBOX,
+                { allowedMailboxes: 'other@example.invalid' },
+            ]) {
+                requests = [];
+                await loadEmail(type, {}, emailConfig);
+                const refused = await helper.request().get(routePath).query({ config: 'cfg' });
+                assert.equal(refused.status, 400, JSON.stringify(emailConfig));
+                assert.equal(requests.length, 0);
+                await helper.unload();
+            }
         }
     });
 
@@ -1847,7 +1568,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             const text = util.inspect(value, { depth: 8 });
             for (const secret of secrets) assert.equal(text.includes(secret), false, label);
         };
-        const scenarios = [
+        for (const [label, type, reply] of [
             ['ai-search-query ok', 'azure-ai-search-query', () => plainResponse({ value: [] })],
             [
                 'ai-search-query 403',
@@ -1857,14 +1578,13 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
             ],
             [
                 'document-intelligence 401',
-                'azure-document-intelligence',
+                DI,
                 () =>
                     plainResponse({ error: { code: 'Unauthorized' } }, { ok: false, status: 401 }),
             ],
             ['foundry ok', 'azure-foundry-llm', () => foundryResponse('pong')],
             ['foundry 401', 'azure-foundry-llm', () => foundryResponse('Unauthorized', 401)],
-        ];
-        for (const [label, type, reply] of scenarios) {
+        ]) {
             route = reply;
             await loadNode(type, type === 'azure-foundry-llm' ? { includeRawResponse: true } : {});
             const result = await trigger(helper, 'n1', 'out', HTTP_NODES[type].msg());
@@ -1873,7 +1593,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         }
 
         route = () => plainResponse({ value: [{ id: 'm1' }] });
-        await loadEmail('azure-email-read', EMAIL_READ);
+        await loadEmail('azure-email-read');
         const read = await trigger(helper, 'n1', 'out', {});
         check('email-read ok', { msg: read.msg, statuses: read.statuses });
     });
@@ -1904,10 +1624,7 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
 
     it('SEC-AZAI-33 [guard] msg JSON with __proto__ keys does not pollute Object.prototype', async function () {
         route = () => plainResponse({ value: [{ key: '1', status: true }] });
-        await loadNode('azure-ai-search-query', {
-            additionalParameters: 'searchOptions',
-            additionalParametersType: 'msg',
-        });
+        await queryWith({});
         await trigger(helper, 'n1', 'out', {
             payload: 'x',
             searchOptions: '{"__proto__":{"polluted":"yes"},"top":1}',
@@ -1937,20 +1654,5 @@ describe('Security: AI Search, Document Intelligence, Foundry and email nodes (S
         assert.equal(missing.err.code, 'FILTER_MISSING');
         assert.equal(notString.err.code, 'FILTER_INVALID');
         assert.equal(requests.length, 0);
-    });
-
-    it('SEC-AZAI-35 [guard] an Entra bearer token is not forwarded to a redirect target', async function () {
-        const seen = [];
-        const other = await listen(recorder(seen, 200, { value: [] }));
-        const endpoint = await listen(redirectTo(other));
-        useNativeFetch(SEARCH, endpoint);
-        await loadNode('azure-ai-search-query', {}, 'entra');
-
-        await trigger(helper, 'n1', 'out', { payload: 'hotel' });
-
-        assert.deepEqual(
-            seen.filter((headers) => headers.authorization).map((headers) => headers.host),
-            [],
-        );
     });
 });

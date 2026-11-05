@@ -34,6 +34,30 @@
             return this.name || this.serviceUrl || 'Azure Files Config';
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { timeoutMs: 300000 };
+            const $advanced = $('#node-config-advanced');
+            const $advancedToggle = $('#node-config-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             function updateServiceUrlRow() {
                 var authId = $('#node-config-input-auth').val();
                 var authNode = authId && authId !== '_ADD_' ? RED.nodes.node(authId) : null;
@@ -89,7 +113,15 @@
                 />
                 <input type="hidden" id="node-config-input-serviceUrlType" />
             </div>
+        </fieldset>
 
+        <div class="form-row">
+            <a href="#" id="node-config-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-config-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-config-input-timeoutMs">
                     <i class="fa fa-clock-o"></i>
@@ -101,7 +133,7 @@
                     placeholder="300000 (0 = no limit)"
                 />
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -111,12 +143,11 @@
 Shared Azure Files service configuration for file and directory nodes.
 
 - **Azure Config**: shared Azure authentication configuration.
-- **File Service URL**: `https://<account>.file.core.windows.net` or the storage account name. Not required when the selected authentication uses a storage connection string. It must use `https:` and must not contain a query string or user info (`INVALID_SERVICE_URL`): the URL is saved in the flow, so enter a SAS token as the **SAS Token** credential of the authentication configuration instead.
-- **Timeout (ms)**: the longest a single storage request (one SDK call, including its retries) may take, default `300000` (5 minutes). A longer request is aborted and fails with `TIMEOUT`. `0` means no limit.
+- **File Service URL**: `https://<account>.file.core.windows.net` or the storage account name. Not required when the selected authentication uses a storage connection string.
 
-### Security
+### Advanced
 
-- A **storage connection string** must use an HTTPS file endpoint (`DefaultEndpointsProtocol=https`, or an `https://` `FileEndpoint`); `http` fails with `INVALID_SERVICE_URL` before any request.
-- With **Microsoft Entra ID**, Azure Files requires the *Storage File Data Privileged Reader* or *Privileged Contributor* role: the nodes send requests with backup intent, which bypasses file and directory ACLs. Assign the role to the identity on the one share it needs (scope `.../fileServices/default/fileshares/<share>`), not on the storage account. To limit which credential Node-RED uses, pin the credential type in the authentication configuration.
+- **Timeout (ms)**: the longest a single storage request (one SDK call, including its retries) may take, default `300000` (5 minutes); a longer request is aborted and fails with `TIMEOUT`. `0` means no limit.
+- **Security**: the File Service URL must use `https:` and must not contain a query string or user info (`INVALID_SERVICE_URL`), because it is saved in the flow; enter a SAS as the **SAS Token** credential of the authentication configuration. A storage connection string must use an HTTPS file endpoint. With Microsoft Entra ID, Azure Files needs the *Storage File Data Privileged Reader/Contributor* role (backup intent, bypasses file ACLs): scope it to the one share the flows use.
 </script>
 <!-- @formatter:on -->

@@ -3,28 +3,23 @@
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
-const Module = require('module');
 const { AsyncLocalStorage } = require('async_hooks');
 const helper = require('node-red-node-test-helper');
 const { util } = require('@node-red/util');
 const { FakeShareServiceClient } = require('./helpers/fake-share');
+const loadModule = require('./helpers/load-module');
 
 helper.init(require.resolve('node-red'));
 
-// Phase 2.9: the Azure nodes accept exactly the types their editors offer. T3 evaluates every
-// offered type on the paths that are not the plain utils helpers (the Search Query options and
-// filter, the service URL, the User ID, the ignore pattern and the watcher's startup reads) and on
-// one field per plain path; T4 rejects any other type of an active field before anything is
-// evaluated or requested, and leaves inactive fields unchecked; T5 pins legacy defaults; T6 pins
-// the payloads of the new literals (P3, P4, P5, P7).
+// The Azure nodes accept exactly the types their editors offer. T2/T3 evaluate every offered type
+// on the paths that are not the plain utils helpers, and on one field per plain path; T4 rejects
+// any other type of an active field before anything is evaluated or requested, and leaves inactive
+// fields unchecked; T5 pins legacy defaults; T6 pins the payloads of the new literals.
 
-// Every external capability of these nodes is a facade owned by the test: `fetch` is bound into
-// each module as a lexical variable, and `openai` and `@azure/storage-file-share` are what the
-// modules' own require returns. The facades stay bound for good, mutate no global, and serve only
-// the test that owns the call (an AsyncLocalStorage owner each test enters) while it is active.
-// Any other call, before a test, after its nodes are unloaded or from a stale continuation of an
-// earlier test, is refused and recorded; it never reaches a real service or another test.
+// External capabilities are test-owned facades: `fetch` is bound lexically into each module, and
+// `openai` and `@azure/storage-file-share` replace the SDKs in its require. They serve only the
+// test whose AsyncLocalStorage owner is active; any other call (before a test, after its unload,
+// or a stale continuation of an earlier test) is refused and recorded in `strays`.
 const owner = new AsyncLocalStorage();
 const strays = [];
 function ownerOf(call) {
@@ -79,33 +74,16 @@ const shareSdkFacade = {
     },
 };
 
-// Loads a product module with `fetch` bound to the fence and the SDK facades in place of the SDKs.
 const SRC = path.join(__dirname, '../src');
-function loadModule(file) {
-    const filename = path.join(SRC, file);
-    const load = Module.createRequire(filename);
-    const facades = { openai: openaiFacade, '@azure/storage-file-share': shareSdkFacade };
-    const module = { exports: {} };
-    const body = vm.compileFunction(
-        fs.readFileSync(filename, 'utf8'),
-        ['exports', 'require', 'module', '__filename', '__dirname', 'fetch'],
-        { filename },
-    );
-    body(
-        module.exports,
-        (id) => (id in facades ? facades[id] : load(id)),
-        module,
-        filename,
-        SRC,
-        fenceFetch,
-    );
-    return module.exports;
-}
+const FACADES = { openai: openaiFacade, '@azure/storage-file-share': shareSdkFacade };
 const NODES = Object.fromEntries(
     fs
         .readdirSync(SRC)
         .filter((file) => file.endsWith('.js'))
-        .map((file) => [file.replace(/\.js$/, ''), loadModule(file)]),
+        .map((file) => [
+            file.replace(/\.js$/, ''),
+            loadModule(path.join(SRC, file), FACADES, fenceFetch),
+        ]),
 );
 
 // Test-owned configuration nodes: authentication returns constants, and the share configuration
@@ -155,107 +133,66 @@ const SHARE = 'share29';
 const ENDPOINT = 'https://search29.example.test';
 const AUTH = { id: 'auth', type: 'azure-auth-config', authType: 'apiKey' };
 const EMAIL_CONFIG = { id: 'mail', type: 'azure-email-config', auth: 'auth', userId: 'user29' };
+const SHARE_CONFIG = [{ id: 'share', type: 'azure-file-config' }];
+const EMAIL_NODES = ['azure-email-read', 'azure-email-transfer', 'azure-email-write'];
 
-// Per node: its module, the configuration nodes it needs, and a valid static configuration.
+// Per node: its modules, the configuration nodes it needs, and a valid static configuration.
+const onAuth = (module, base) => ({
+    modules: [module],
+    configs: [AUTH],
+    base: { config: 'auth', endpoint: ENDPOINT, ...base },
+});
+const onMail = (module, base) => ({
+    modules: ['email-config', module],
+    configs: [AUTH, EMAIL_CONFIG],
+    base: { config: 'mail', ...base },
+});
+const onShare = (module, base) => ({
+    modules: [module],
+    configs: SHARE_CONFIG,
+    base: { config: 'share', shareName: SHARE, ...base },
+});
 const SETUPS = {
-    'azure-ai-search-index': {
-        modules: ['ai-search-index'],
-        configs: [AUTH],
-        base: {
-            config: 'auth',
-            endpoint: ENDPOINT,
-            indexName: 'idx',
-            operation: 'get',
-            timeoutMs: 30000,
-        },
-    },
-    'azure-ai-search-query': {
-        modules: ['ai-search-query'],
-        configs: [AUTH],
-        base: { config: 'auth', endpoint: ENDPOINT, indexName: 'idx', timeoutMs: 30000 },
-    },
-    'azure-ai-search-sync': {
-        modules: ['ai-search-sync'],
-        configs: [AUTH],
-        base: { config: 'auth', endpoint: ENDPOINT, indexName: 'idx', documents: 'docs' },
-    },
-    'azure-document-intelligence': {
-        modules: ['document-intelligence'],
-        configs: [AUTH],
-        base: { config: 'auth', endpoint: ENDPOINT, modelId: 'prebuilt-read', output: 'analysis' },
-    },
-    'azure-foundry-llm': {
-        modules: ['foundry-llm'],
-        configs: [AUTH],
-        base: { config: 'auth', endpoint: ENDPOINT, model: 'model29' },
-    },
-    'azure-email-read': {
-        modules: ['email-config', 'email-read'],
-        configs: [AUTH, EMAIL_CONFIG],
-        base: { config: 'mail', output: 'emails' },
-    },
-    'azure-email-transfer': {
-        modules: ['email-config', 'email-transfer'],
-        configs: [AUTH, EMAIL_CONFIG],
-        base: { config: 'mail', messageId: 'm29', messageIdType: 'str', action: 'move' },
-    },
-    'azure-email-write': {
-        modules: ['email-config', 'email-write'],
-        configs: [AUTH, EMAIL_CONFIG],
-        base: {
-            config: 'mail',
-            to: 'a@example.test',
-            toType: 'str',
-            subject: 'Hi',
-            subjectType: 'str',
-            body: 'Body',
-            bodyType: 'str',
-            attachments: '',
-        },
-    },
-    'azure-file-read': {
-        modules: ['file-read'],
-        configs: [{ id: 'share', type: 'azure-file-config' }],
-        base: { config: 'share', shareName: SHARE, source: 'a.txt', actionRead: true },
-    },
-    'azure-file-write': {
-        modules: ['file-write'],
-        configs: [{ id: 'share', type: 'azure-file-config' }],
-        base: {
-            config: 'share',
-            shareName: SHARE,
-            target: 'out.txt',
-            data: 'text',
-            dataType: 'str',
-        },
-    },
-    'azure-file-transfer': {
-        modules: ['file-transfer'],
-        configs: [{ id: 'share', type: 'azure-file-config' }],
-        base: {
-            config: 'share',
-            shareName: SHARE,
-            source: 'a.txt',
-            destination: 'b.txt',
-            action: 'copy',
-        },
-    },
-    'azure-directory-action': {
-        modules: ['directory-action'],
-        configs: [{ id: 'share', type: 'azure-file-config' }],
-        base: { config: 'share', shareName: SHARE, source: 'dir', action: 'list' },
-    },
-    'azure-directory-transfer': {
-        modules: ['directory-transfer'],
-        configs: [{ id: 'share', type: 'azure-file-config' }],
-        base: {
-            config: 'share',
-            shareName: SHARE,
-            source: 'dir',
-            destination: 'dir2',
-            action: 'copy',
-        },
-    },
+    'azure-ai-search-index': onAuth('ai-search-index', {
+        indexName: 'idx',
+        operation: 'get',
+        timeoutMs: 30000,
+    }),
+    'azure-ai-search-query': onAuth('ai-search-query', { indexName: 'idx', timeoutMs: 30000 }),
+    'azure-ai-search-sync': onAuth('ai-search-sync', { indexName: 'idx', documents: 'docs' }),
+    'azure-document-intelligence': onAuth('document-intelligence', {
+        modelId: 'prebuilt-read',
+        output: 'analysis',
+    }),
+    'azure-foundry-llm': onAuth('foundry-llm', { model: 'model29' }),
+    'azure-email-read': onMail('email-read', { output: 'emails' }),
+    'azure-email-transfer': onMail('email-transfer', {
+        messageId: 'm29',
+        messageIdType: 'str',
+        action: 'move',
+    }),
+    'azure-email-write': onMail('email-write', {
+        to: 'a@example.test',
+        toType: 'str',
+        subject: 'Hi',
+        subjectType: 'str',
+        body: 'Body',
+        bodyType: 'str',
+        attachments: '',
+    }),
+    'azure-file-read': onShare('file-read', { source: 'a.txt', actionRead: true }),
+    'azure-file-write': onShare('file-write', { target: 'out.txt', data: 'text', dataType: 'str' }),
+    'azure-file-transfer': onShare('file-transfer', {
+        source: 'a.txt',
+        destination: 'b.txt',
+        action: 'copy',
+    }),
+    'azure-directory-action': onShare('directory-action', { source: 'dir', action: 'list' }),
+    'azure-directory-transfer': onShare('directory-transfer', {
+        source: 'dir',
+        destination: 'dir2',
+        action: 'copy',
+    }),
 };
 
 // Loads one node (n1, wired to `out`) with its configuration nodes. `realFileConfig` loads the
@@ -280,6 +217,55 @@ async function load(nodeType, node = {}, { configs, realFileConfig = false } = {
     for (const scope of ['flow', 'global']) n1.context()[scope].set('p', node.$context);
     evaluations.length = 0;
     return n1;
+}
+
+// Loads file-read on the real share configuration with the given service URL.
+function loadOnRealShare(authType, serviceUrl, serviceUrlType) {
+    return load(
+        'azure-file-read',
+        {},
+        {
+            realFileConfig: true,
+            configs: [
+                { ...AUTH, authType },
+                { ...SHARE_CONFIG[0], auth: 'auth', serviceUrl, serviceUrlType },
+            ],
+        },
+    );
+}
+
+// Loads the Azure directory watcher, which reads its share and folder at construction: flow and
+// global get their value first, from a flow without it, and the watcher is deployed after.
+async function loadWatch(node) {
+    const current = startFixture();
+    current.service.share(SHARE).addDir('dir');
+    const before = [
+        { id: 'f1', type: 'tab' },
+        ...SHARE_CONFIG,
+        { id: 'out', z: 'f1', type: 'helper' },
+    ];
+    await helper.load([fakeFileConfig, NODES['directory-watch']], before);
+    for (const scope of ['flow', 'global']) {
+        helper.getNode('out').context()[scope].set('p', node.$context);
+    }
+    await helper.setFlows(
+        [
+            ...before,
+            {
+                id: 'n1',
+                z: 'f1',
+                type: 'azure-directory-watch',
+                config: 'share',
+                shareName: SHARE,
+                source: '',
+                pollInterval: 60,
+                ...node,
+                wires: [['out']],
+            },
+        ],
+        'full',
+    );
+    return helper.getNode('n1');
 }
 
 function run(node, msg = {}) {
@@ -309,7 +295,7 @@ function assertNothingStarted() {
 
 // A configured value of each offered type that resolves to `value`, given msg.p, flow and global p
 // (set through `$context`) and the environment variable TYPED_29_VALUE.
-function representative(type, value, literal = value) {
+function representative(type, value) {
     process.env.TYPED_29_VALUE = String(value);
     return (
         {
@@ -318,11 +304,11 @@ function representative(type, value, literal = value) {
             global: [{ $context: value }, 'p', {}],
             jsonata: [{ $context: undefined }, 'p', { p: value }],
             env: [{ $context: undefined }, 'TYPED_29_VALUE', {}],
-        }[type] || [{ $context: undefined }, literal, {}]
+        }[type] || [{ $context: undefined }, value, {}]
     );
 }
 
-describe('typed inputs (Phase 2.9): Azure runtimes', function () {
+describe('typed inputs: Azure runtimes', function () {
     this.timeout(10000);
     let realEvaluate;
 
@@ -386,9 +372,9 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
                         }
                     }, 20);
                 });
-                earlier.active = false;
                 const current = startFixture();
                 await settle(60);
+                assert.equal(earlier.active, false);
                 assert.match(late.message, /called outside an active test/);
                 assert.deepEqual([current.requests, current.sdk], [[], []]);
                 assert.deepEqual([earlier.requests, earlier.sdk], [[], []]);
@@ -446,19 +432,23 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
     describe('T3 every offered type works', function () {
         const VALUE = ['msg', 'flow', 'global', 'str', 'jsonata', 'env'];
 
-        // The Search Query options (QO) and filter (QF): each offered type reaches the request.
+        // The Search Query options, filter and output: each offered type reaches the request
+        // (or the output); [literal type, value, read(body, msg), expected = value].
         const QUERY = {
-            searchFields: ['str', 'title', (b) => b.searchFields, 'title'],
-            select: ['str', 'id', (b) => b.select, 'id'],
-            filter: ['str', 'x eq 1', (b) => b.filter, 'x eq 1'],
-            semanticConfiguration: ['str', 'sem', (b) => b.semanticConfiguration, 'sem'],
-            querySyntax: ['str', 'full', (b) => b.queryType, 'full'],
-            searchMode: ['str', 'all', (b) => b.searchMode, 'all'],
-            top: ['num', 5, (b) => b.top, 5],
-            skip: ['num', 3, (b) => b.skip, 3],
-            count: ['bool', true, (b) => b.count, true],
+            searchFields: ['str', 'title', (body) => body.searchFields],
+            select: ['str', 'id', (body) => body.select],
+            filter: ['str', 'x eq 1', (body) => body.filter],
+            semanticConfiguration: ['str', 'sem', (body) => body.semanticConfiguration],
+            querySyntax: ['str', 'full', (body) => body.queryType],
+            searchMode: ['str', 'all', (body) => body.searchMode],
+            top: ['num', 5, (body) => body.top],
+            skip: ['num', 3, (body) => body.skip],
+            count: ['bool', true, (body) => body.count],
+            outputMode: ['str', 'response', (body, msg) => msg.payload, { value: [] }],
+            timeoutMs: ['num', 5000],
+            enableLogging: ['bool', true],
         };
-        for (const [field, [literalType, value, read, expected]] of Object.entries(QUERY)) {
+        for (const [field, [literalType, value, read, expected = value]] of Object.entries(QUERY)) {
             for (const type of [...VALUE.filter((t) => t !== 'str'), literalType]) {
                 it(`ai-search-query ${field} of type ${type}`, async function () {
                     const [context, configured, msg] = representative(type, value);
@@ -469,64 +459,59 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
                     });
                     const result = await run(n1, msg);
                     assert.ok(result.msg, result.err && result.err.message);
-                    assert.deepEqual(read(fixture.requests[0].body), expected);
-                    if (!['str', 'num', 'bool'].includes(type) || field === 'filter') {
+                    if (read) {
+                        assert.deepEqual(read(fixture.requests[0].body, result.msg), expected);
+                    }
+                    if (type !== literalType || field === 'filter') {
                         assert.ok(evaluations.includes(type), `evaluations: ${evaluations}`);
                     }
                 });
             }
         }
 
-        for (const [field, literalType, value, check] of [
+        // A plain value path (UG), a validated path (UV), and the mailbox, which is evaluated per
+        // input: every offered type resolves to `value`.
+        for (const [title, nodeType, value, configure, check] of [
             [
-                'outputMode',
-                'str',
-                'response',
-                (r) => assert.deepEqual(r.msg.payload, { value: [] }),
+                'ai-search-query query (UG)',
+                'azure-ai-search-query',
+                'hello',
+                (configured, type) => [{ query: configured, queryType: type }],
+                () => assert.equal(fixture.requests[0].body.search, 'hello'),
             ],
-            ['timeoutMs', 'num', 5000, (r) => assert.ok(r.msg)],
-            ['enableLogging', 'bool', true, (r) => assert.ok(r.msg)],
+            [
+                'file-read shareName (UV)',
+                'azure-file-read',
+                SHARE,
+                (configured, type) => [{ shareName: configured, shareNameType: type }],
+                (result) => assert.equal(String(result.msg.file.data), 'a'),
+            ],
+            [
+                'email-config userId (read by email-read)',
+                'azure-email-read',
+                'user29',
+                (configured, type) => [
+                    {},
+                    { configs: [AUTH, { ...EMAIL_CONFIG, userId: configured, userIdType: type }] },
+                ],
+                () => assert.match(fixture.requests[0].url, /\/users\/user29\//),
+            ],
         ]) {
-            for (const type of [...VALUE.filter((t) => t !== 'str'), literalType]) {
-                it(`ai-search-query ${field} of type ${type}`, async function () {
+            for (const type of VALUE) {
+                it(`${title} of type ${type}`, async function () {
                     const [context, configured, msg] = representative(type, value);
-                    const n1 = await load('azure-ai-search-query', {
-                        ...context,
-                        [field]: configured,
-                        [`${field}Type`]: type,
-                    });
-                    check(await run(n1, msg));
+                    const [node, options] = configure(configured, type);
+                    const result = await run(
+                        await load(nodeType, { ...context, ...node }, options),
+                        msg,
+                    );
+                    assert.ok(result.msg, result.err && result.err.message);
+                    check(result);
                 });
             }
         }
 
-        // A plain value path (UG) on one field: every offered type becomes the search text.
-        for (const type of VALUE) {
-            it(`ai-search-query query (UG) of type ${type}`, async function () {
-                const [context, configured, msg] = representative(type, 'hello');
-                const n1 = await load('azure-ai-search-query', {
-                    ...context,
-                    query: configured,
-                    queryType: type,
-                });
-                await run(n1, msg);
-                assert.equal(fixture.requests[0].body.search, 'hello');
-            });
-        }
-
-        // A validated path (UV) and an output path (US), on file-read.
-        for (const type of VALUE) {
-            it(`file-read shareName (UV) of type ${type}`, async function () {
-                const [context, configured, msg] = representative(type, SHARE);
-                const n1 = await load('azure-file-read', {
-                    ...context,
-                    shareName: configured,
-                    shareNameType: type,
-                });
-                const result = await run(n1, msg);
-                assert.equal(String(result.msg.file.data), 'a');
-            });
-        }
+        // An output path (US), on file-read.
         for (const type of ['msg', 'flow', 'global']) {
             it(`file-read target (US) of type ${type}`, async function () {
                 const n1 = await load('azure-file-read', { target: 'out', targetType: type });
@@ -539,54 +524,13 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
         // The service URL (NS): synchronous, on the real share configuration.
         for (const type of ['str', 'env']) {
             it(`file-config serviceUrl of type ${type}`, async function () {
-                process.env.TYPED_29_URL = 'https://acct.file.core.windows.net';
-                const n1 = await load(
-                    'azure-file-read',
-                    {},
-                    {
-                        realFileConfig: true,
-                        configs: [
-                            { ...AUTH, authType: 'sas' },
-                            {
-                                id: 'share',
-                                type: 'azure-file-config',
-                                auth: 'auth',
-                                serviceUrl:
-                                    type === 'env'
-                                        ? 'TYPED_29_URL'
-                                        : 'https://acct.file.core.windows.net',
-                                serviceUrlType: type,
-                            },
-                        ],
-                    },
-                );
-                const result = await run(n1, {});
-                delete process.env.TYPED_29_URL;
+                const [, serviceUrl] = representative(type, 'https://acct.file.core.windows.net');
+                const result = await run(await loadOnRealShare('sas', serviceUrl, type), {});
                 assert.equal(String(result.msg.file.data), 'a');
                 assert.match(
                     fixture.sdk[0].url,
                     /^https:\/\/acct\.file\.core\.windows\.net\/?\?sv=29$/,
                 );
-            });
-        }
-
-        // Mailbox values are evaluated per input, including context and message values.
-        for (const type of VALUE) {
-            it(`email-config userId of type ${type}, read by email-read`, async function () {
-                const [context, configured, msg] = representative(type, 'user29');
-                const n1 = await load('azure-email-read', context, {
-                    configs: [
-                        AUTH,
-                        {
-                            ...EMAIL_CONFIG,
-                            userId: configured,
-                            userIdType: type,
-                        },
-                    ],
-                });
-                const result = await run(n1, msg);
-                assert.ok(result.msg, result.err && result.err.message);
-                assert.match(fixture.requests[0].url, /\/users\/user29\//);
             });
         }
 
@@ -617,66 +561,29 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
         });
     });
 
-    // Loads the Azure directory watcher, which starts at construction.
-    async function loadWatch(node) {
-        const current = startFixture();
-        current.service.share(SHARE).addDir('dir');
-        const before = [
-            { id: 'f1', type: 'tab' },
-            { id: 'share', type: 'azure-file-config' },
-            { id: 'out', z: 'f1', type: 'helper' },
-        ];
-        // The watcher reads its share and folder at construction: flow and global get their value
-        // first, from a flow without it, and the watcher is deployed after.
-        await helper.load([fakeFileConfig, NODES['directory-watch']], before);
-        for (const scope of ['flow', 'global']) {
-            helper.getNode('out').context()[scope].set('p', node.$context);
-        }
-        await helper.setFlows(
-            [
-                ...before,
-                {
-                    id: 'n1',
-                    z: 'f1',
-                    type: 'azure-directory-watch',
-                    config: 'share',
-                    shareName: SHARE,
-                    source: '',
-                    pollInterval: 60,
-                    ...node,
-                    wires: [['out']],
-                },
-            ],
-            'full',
-        );
-        return helper.getNode('n1');
-    }
-
     describe('T2 the email nodes check the User ID against its offer', function () {
-        const CANDIDATES = ['str', 'num', 'bool', 'json', 'bin', 're', 'date', 'jsonata', 'env'];
-        for (const nodeType of ['azure-email-read', 'azure-email-transfer', 'azure-email-write']) {
-            it(`${nodeType} accepts exactly the shared text-value types`, async function () {
+        const CANDIDATES = [
+            ...['str', 'num', 'bool', 'json', 'bin', 're', 'date', 'jsonata', 'env'],
+            ...['msg', 'flow', 'global', 'node', 'cred', 'foo'],
+        ];
+        for (const nodeType of EMAIL_NODES) {
+            it(`${nodeType} accepts exactly the shared text-value types, and rejects any other before anything starts`, async function () {
                 const accepted = [];
-                for (const type of [
-                    ...CANDIDATES,
-                    'msg',
-                    'flow',
-                    'global',
-                    'node',
-                    'cred',
-                    'foo',
-                ]) {
+                for (const type of CANDIDATES) {
                     await helper.unload();
                     const n1 = await load(
                         nodeType,
                         {},
-                        {
-                            configs: [AUTH, { ...EMAIL_CONFIG, userIdType: type }],
-                        },
+                        { configs: [AUTH, { ...EMAIL_CONFIG, userIdType: type }] },
                     );
                     const result = await run(n1, {});
                     const message = `User ID type '${type}' is not supported`;
-                    if (!(result.err && result.err.message === message)) accepted.push(type);
+                    if (!(result.err && result.err.message === message)) {
+                        accepted.push(type);
+                        continue;
+                    }
+                    assert.equal(result.err.code, 'INVALID_CONFIGURATION', type);
+                    assertNothingStarted();
                 }
                 assert.deepEqual(accepted.sort(), [
                     'env',
@@ -691,86 +598,70 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
     });
 
     describe('T4 any other type of an active field fails before anything starts', function () {
-        // Per node: each active field, its label, and whether it is an output target.
+        // Per node: each active field and its label (null for an output target).
         const FIELDS = {
-            'azure-ai-search-index': [
-                ['endpoint', 'Endpoint'],
-                ['indexName', 'Index name'],
-                ['output', null],
-            ],
-            'azure-ai-search-query': [
-                ['endpoint', 'Endpoint'],
-                ['indexName', 'Index name'],
-                ['query', 'Query'],
-                ['additionalParameters', 'Additional parameters'],
-                ['searchFields', 'Search fields'],
-                ['select', 'Select'],
-                ['filter', 'Filter'],
-                ['semanticConfiguration', 'Semantic configuration'],
-                ['querySyntax', 'Query type'],
-                ['searchMode', 'Search mode'],
-                ['outputMode', 'Value'],
-                ['top', 'Top'],
-                ['skip', 'Skip'],
-                ['timeoutMs', 'Timeout'],
-                ['count', 'Total count'],
-                ['enableLogging', 'Logging'],
-                ['output', null],
-            ],
-            'azure-ai-search-sync': [
-                ['endpoint', 'Endpoint'],
-                ['indexName', 'Index name'],
-                ['documents', 'Documents'],
-                ['output', null],
-            ],
-            'azure-document-intelligence': [
-                ['endpoint', 'Endpoint'],
-                ['modelId', 'Model'],
-                ['documentData', 'Document data'],
-                ['output', null],
-            ],
-            'azure-foundry-llm': [
-                ['endpoint', 'Endpoint'],
-                ['model', 'Model'],
-                ['input', 'Input'],
-                ['output', null],
-            ],
-            'azure-email-read': [['output', null]],
-            'azure-email-transfer': [['messageId', 'Message ID']],
-            'azure-email-write': [
-                ['to', 'To'],
-                ['subject', 'Subject'],
-                ['body', 'Body'],
-            ],
-            'azure-file-read': [
-                ['shareName', 'Share name'],
-                ['source', 'Source'],
-                ['target', null],
-            ],
-            'azure-file-write': [
-                ['shareName', 'Share name'],
-                ['target', 'Target'],
-                ['data', 'Data'],
-            ],
-            'azure-file-transfer': [
-                ['shareName', 'Share name'],
-                ['source', 'Source'],
-                ['destination', 'Destination'],
-            ],
-            'azure-directory-action': [
-                ['shareName', 'Share name'],
-                ['source', 'Source'],
-                ['property', null],
-            ],
-            'azure-directory-transfer': [
-                ['shareName', 'Share name'],
-                ['source', 'Source'],
-                ['destination', 'Destination'],
-            ],
+            'azure-ai-search-index': {
+                endpoint: 'Endpoint',
+                indexName: 'Index name',
+                output: null,
+            },
+            'azure-ai-search-query': {
+                endpoint: 'Endpoint',
+                indexName: 'Index name',
+                query: 'Query',
+                additionalParameters: 'Additional parameters',
+                searchFields: 'Search fields',
+                select: 'Select',
+                filter: 'Filter',
+                semanticConfiguration: 'Semantic configuration',
+                querySyntax: 'Query type',
+                searchMode: 'Search mode',
+                outputMode: 'Value',
+                top: 'Top',
+                skip: 'Skip',
+                timeoutMs: 'Timeout',
+                count: 'Total count',
+                enableLogging: 'Logging',
+                output: null,
+            },
+            'azure-ai-search-sync': {
+                endpoint: 'Endpoint',
+                indexName: 'Index name',
+                documents: 'Documents',
+                output: null,
+            },
+            'azure-document-intelligence': {
+                endpoint: 'Endpoint',
+                modelId: 'Model',
+                documentData: 'Document data',
+                output: null,
+            },
+            'azure-foundry-llm': {
+                endpoint: 'Endpoint',
+                model: 'Model',
+                input: 'Input',
+                output: null,
+            },
+            'azure-email-read': { output: null },
+            'azure-email-transfer': { messageId: 'Message ID' },
+            'azure-email-write': { to: 'To', subject: 'Subject', body: 'Body' },
+            'azure-file-read': { shareName: 'Share name', source: 'Source', target: null },
+            'azure-file-write': { shareName: 'Share name', target: 'Target', data: 'Data' },
+            'azure-file-transfer': {
+                shareName: 'Share name',
+                source: 'Source',
+                destination: 'Destination',
+            },
+            'azure-directory-action': { shareName: 'Share name', source: 'Source', property: null },
+            'azure-directory-transfer': {
+                shareName: 'Share name',
+                source: 'Source',
+                destination: 'Destination',
+            },
         };
 
         for (const [nodeType, fields] of Object.entries(FIELDS)) {
-            for (const [field, label] of fields) {
+            for (const [field, label] of Object.entries(fields)) {
                 for (const type of label ? ['foo'] : ['str', 'foo']) {
                     it(`${nodeType} ${field} of type ${type}`, async function () {
                         const n1 = await load(nodeType, { [`${field}Type`]: type });
@@ -796,71 +687,56 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
             }
         }
 
-        it('azure-ai-search-index definition of type foo when it creates or updates', async function () {
-            const n1 = await load('azure-ai-search-index', {
-                operation: 'createOrUpdate',
-                definitionType: 'foo',
-            });
-            const result = await run(n1, {});
-            assert.equal(result.err.message, "Index definition type 'foo' is not supported");
-            assertNothingStarted();
-        });
-
-        it('azure-foundry-llm instructions of type foo when set', async function () {
-            const n1 = await load('azure-foundry-llm', {
-                instructions: 'Be brief',
-                instructionsType: 'foo',
-            });
-            const result = await run(n1, { payload: 'hi' });
-            assert.equal(result.err.message, "Instructions type 'foo' is not supported");
-            assertNothingStarted();
-        });
-
-        it('azure-email-write attachments of type foo when set', async function () {
-            const n1 = await load('azure-email-write', {
-                attachments: 'a',
-                attachmentsType: 'foo',
-            });
-            const result = await run(n1, {});
-            assert.equal(result.err.message, "Attachments type 'foo' is not supported");
-            assertNothingStarted();
-        });
-
-        for (const nodeType of ['azure-email-read', 'azure-email-transfer', 'azure-email-write']) {
-            it(`${nodeType}: an email configuration's userId of type foo`, async function () {
-                const n1 = await load(
-                    nodeType,
-                    {},
-                    {
-                        configs: [AUTH, { ...EMAIL_CONFIG, userIdType: 'foo' }],
-                    },
-                );
-                const result = await run(n1, {});
-                assert.equal(result.err.code, 'INVALID_CONFIGURATION');
-                assert.equal(result.err.message, "User ID type 'foo' is not supported");
+        // Fields that are active only in some configurations, in one where they are.
+        for (const [title, nodeType, node, message, msg = {}] of [
+            [
+                'azure-ai-search-index definition of type foo when it creates or updates',
+                'azure-ai-search-index',
+                { operation: 'createOrUpdate', definitionType: 'foo' },
+                "Index definition type 'foo' is not supported",
+            ],
+            [
+                'azure-foundry-llm instructions of type foo when set',
+                'azure-foundry-llm',
+                { instructions: 'Be brief', instructionsType: 'foo' },
+                "Instructions type 'foo' is not supported",
+                { payload: 'hi' },
+            ],
+            [
+                'azure-email-write attachments of type foo when set',
+                'azure-email-write',
+                { attachments: 'a', attachmentsType: 'foo' },
+                "Attachments type 'foo' is not supported",
+            ],
+            [
+                "azure-file-transfer ' delete ' (untrimmed) still reads, so checks, the destination",
+                'azure-file-transfer',
+                { action: ' delete ', destinationType: 'foo' },
+                "Destination type 'foo' is not supported",
+            ],
+            [
+                'azure-directory-action: a blank source of a create is required, so checked',
+                'azure-directory-action',
+                { action: 'create', source: '', sourceType: 'foo' },
+                "Source type 'foo' is not supported",
+            ],
+            [
+                "foundry outputType ' msg ' (untrimmed) fails before the SDK call",
+                'azure-foundry-llm',
+                { outputType: ' msg ' },
+                'Unsupported target property type:  msg ',
+                { payload: 'hi' },
+            ],
+        ]) {
+            it(title, async function () {
+                const result = await run(await load(nodeType, node), msg);
+                assert.equal(result.err.message, message);
                 assertNothingStarted();
             });
         }
 
         it('file-config serviceUrl of type foo', async function () {
-            const n1 = await load(
-                'azure-file-read',
-                {},
-                {
-                    realFileConfig: true,
-                    configs: [
-                        { ...AUTH, authType: 'sas' },
-                        {
-                            id: 'share',
-                            type: 'azure-file-config',
-                            auth: 'auth',
-                            serviceUrl: 'x',
-                            serviceUrlType: 'foo',
-                        },
-                    ],
-                },
-            );
-            const result = await run(n1, {});
+            const result = await run(await loadOnRealShare('sas', 'x', 'foo'), {});
             assert.equal(result.err.code, 'INVALID_CONFIGURATION');
             assert.equal(result.err.message, "Service URL type 'foo' is not supported");
             assert.deepEqual(fixture.sdk, []);
@@ -890,13 +766,7 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
 
     describe('T4 inactive fields are not checked', function () {
         // Each of these still reaches its external boundary.
-        const reached = (result) =>
-            assert.ok(
-                fixture.requests.length + fixture.sdk.length + fixture.getClient > 0,
-                `reached the boundary (${result.err && result.err.message})`,
-            );
-
-        for (const [title, nodeType, node, msg] of [
+        for (const [title, nodeType, node, msg = {}] of [
             [
                 'index definition for a get',
                 'azure-ai-search-index',
@@ -979,36 +849,17 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
             ],
         ]) {
             it(title, async function () {
-                const n1 = await load(nodeType, node);
-                const result = await run(n1, msg || {});
+                const result = await run(await load(nodeType, node), msg);
                 assert.ok(
                     !result.err || !/type '.*' is not supported/.test(result.err.message),
                     result.err && result.err.message,
                 );
-                reached(result);
+                assert.ok(
+                    fixture.requests.length + fixture.sdk.length + fixture.getClient > 0,
+                    `reached the boundary (${result.err && result.err.message})`,
+                );
             });
         }
-
-        it("' delete ' (untrimmed) still reads, so checks, the destination", async function () {
-            const n1 = await load('azure-file-transfer', {
-                action: ' delete ',
-                destinationType: 'foo',
-            });
-            const result = await run(n1, {});
-            assert.equal(result.err.message, "Destination type 'foo' is not supported");
-            assertNothingStarted();
-        });
-
-        it('a blank source of a create is required, so checked', async function () {
-            const n1 = await load('azure-directory-action', {
-                action: 'create',
-                source: '',
-                sourceType: 'foo',
-            });
-            const result = await run(n1, {});
-            assert.equal(result.err.message, "Source type 'foo' is not supported");
-            assertNothingStarted();
-        });
 
         it('a blank source of a create with an offered type keeps DIRECTORY_PATH_MISSING', async function () {
             const n1 = await load('azure-directory-action', { action: 'create', source: '' });
@@ -1017,24 +868,7 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
         });
 
         it('a connection string carries its endpoint, so the serviceUrl type is not checked', async function () {
-            const n1 = await load(
-                'azure-file-read',
-                {},
-                {
-                    realFileConfig: true,
-                    configs: [
-                        { ...AUTH, authType: 'connectionString' },
-                        {
-                            id: 'share',
-                            type: 'azure-file-config',
-                            auth: 'auth',
-                            serviceUrl: '',
-                            serviceUrlType: 'foo',
-                        },
-                    ],
-                },
-            );
-            const result = await run(n1, {});
+            const result = await run(await loadOnRealShare('connectionString', '', 'foo'), {});
             assert.equal(String(result.msg.file.data), 'a');
             assert.ok(fixture.sdk[0].connectionString);
         });
@@ -1052,95 +886,97 @@ describe('typed inputs (Phase 2.9): Azure runtimes', function () {
     });
 
     describe('T5 legacy defaults', function () {
-        for (const [title, outputType] of [
-            ['absent', undefined],
-            ['blank', ''],
+        const answer = (result) => assert.equal(result.msg.payload, 'answer');
+        for (const [title, nodeType, node, msg, check] of [
+            [
+                'foundry outputType absent writes msg.payload',
+                'azure-foundry-llm',
+                { outputType: undefined },
+                { payload: 'hi' },
+                answer,
+            ],
+            [
+                'foundry outputType blank writes msg.payload',
+                'azure-foundry-llm',
+                { outputType: '' },
+                { payload: 'hi' },
+                answer,
+            ],
+            [
+                'email-read without an output type writes msg.<output>',
+                'azure-email-read',
+                { output: 'emails', outputType: undefined },
+                {},
+                (result) => assert.equal(result.msg.emails.action, 'read'),
+            ],
+            [
+                "directory-action without a property writes Azure's msg.file.content",
+                'azure-directory-action',
+                { property: undefined, propertyType: undefined },
+                {},
+                (result) => assert.equal(result.msg.file.content.path, 'dir'),
+            ],
+            [
+                'search query without top and skip leaves both out',
+                'azure-ai-search-query',
+                { top: '', skip: '' },
+                { payload: 'x' },
+                () => {
+                    assert.equal('top' in fixture.requests[0].body, false);
+                    assert.equal('skip' in fixture.requests[0].body, false);
+                },
+            ],
         ]) {
-            it(`foundry outputType ${title} writes msg.payload`, async function () {
-                const n1 = await load('azure-foundry-llm', { outputType });
-                const result = await run(n1, { payload: 'hi' });
-                assert.equal(result.msg.payload, 'answer');
+            it(title, async function () {
+                check(await run(await load(nodeType, node), msg));
             });
         }
-
-        it("foundry outputType ' msg ' (untrimmed) fails before the SDK call", async function () {
-            const n1 = await load('azure-foundry-llm', { outputType: ' msg ' });
-            const result = await run(n1, { payload: 'hi' });
-            assert.equal(result.err.message, 'Unsupported target property type:  msg ');
-            assertNothingStarted();
-        });
-
-        it('email-read without an output type writes msg.<output>', async function () {
-            const n1 = await load('azure-email-read', { output: 'emails', outputType: undefined });
-            const result = await run(n1, {});
-            assert.equal(result.msg.emails.action, 'read');
-        });
-
-        it("directory-action without a property writes Azure's msg.file.content", async function () {
-            const n1 = await load('azure-directory-action', {
-                property: undefined,
-                propertyType: undefined,
-            });
-            const result = await run(n1, {});
-            assert.equal(result.msg.file.content.path, 'dir');
-        });
-
-        it('search query without top and skip leaves both out', async function () {
-            const n1 = await load('azure-ai-search-query', { top: '', skip: '' });
-            await run(n1, { payload: 'x' });
-            assert.equal('top' in fixture.requests[0].body, false);
-            assert.equal('skip' in fixture.requests[0].body, false);
-        });
     });
 
     describe('T6 the new literals', function () {
-        it('P3: file-write data of type bin writes its bytes', async function () {
-            const n1 = await load('azure-file-write', { data: '[104,105]', dataType: 'bin' });
-            const result = await run(n1, {});
-            assert.ok(result.msg, result.err && result.err.message);
-            assert.equal(String(fixture.service.share(SHARE).readFile('out.txt')), 'hi');
-        });
-
-        it('P4: email-write attachments of type json are sent', async function () {
-            const n1 = await load('azure-email-write', {
-                attachments: '[{"name":"a.txt","content":"aGk="}]',
-                attachmentsType: 'json',
+        for (const [title, nodeType, node, check] of [
+            [
+                'P3: file-write data of type bin writes its bytes',
+                'azure-file-write',
+                { data: '[104,105]', dataType: 'bin' },
+                () => assert.equal(String(fixture.service.share(SHARE).readFile('out.txt')), 'hi'),
+            ],
+            [
+                'P4: email-write attachments of type json are sent',
+                'azure-email-write',
+                { attachments: '[{"name":"a.txt","content":"aGk="}]', attachmentsType: 'json' },
+                () => assert.equal(fixture.requests[0].body.message.attachments[0].name, 'a.txt'),
+            ],
+            [
+                'D5: an attachments evaluation error is still swallowed',
+                'azure-email-write',
+                { attachments: '$$$(', attachmentsType: 'jsonata' },
+                () => assert.equal(fixture.requests[0].body.message.attachments, undefined),
+            ],
+            [
+                'P5: email-write to of type json sends the recipients',
+                'azure-email-write',
+                { to: '[{"address":"a@example.test","name":"A"}]', toType: 'json' },
+                () =>
+                    assert.deepEqual(fixture.requests[0].body.message.toRecipients, [
+                        { emailAddress: { address: 'a@example.test', name: 'A' } },
+                    ]),
+            ],
+            [
+                'P7: foundry input of type json reaches the Responses call',
+                'azure-foundry-llm',
+                { input: '[{"role":"user","content":"hi"}]', inputType: 'json' },
+                () =>
+                    assert.deepEqual(fixture.sdk.find((c) => c.body).body.input, [
+                        { role: 'user', content: 'hi' },
+                    ]),
+            ],
+        ]) {
+            it(title, async function () {
+                const result = await run(await load(nodeType, node), {});
+                assert.ok(result.msg, result.err && result.err.message);
+                check();
             });
-            const result = await run(n1, {});
-            assert.ok(result.msg, result.err && result.err.message);
-            assert.equal(fixture.requests[0].body.message.attachments[0].name, 'a.txt');
-        });
-
-        it('D5: an attachments evaluation error is still swallowed', async function () {
-            const n1 = await load('azure-email-write', {
-                attachments: '$$$(',
-                attachmentsType: 'jsonata',
-            });
-            const result = await run(n1, {});
-            assert.ok(result.msg, result.err && result.err.message);
-            assert.equal(fixture.requests[0].body.message.attachments, undefined);
-        });
-
-        it('P5: email-write to of type json sends the recipients', async function () {
-            const n1 = await load('azure-email-write', {
-                to: '[{"address":"a@example.test","name":"A"}]',
-                toType: 'json',
-            });
-            await run(n1, {});
-            assert.deepEqual(fixture.requests[0].body.message.toRecipients, [
-                { emailAddress: { address: 'a@example.test', name: 'A' } },
-            ]);
-        });
-
-        it('P7: foundry input of type json reaches the Responses call', async function () {
-            const input = [{ role: 'user', content: 'hi' }];
-            const n1 = await load('azure-foundry-llm', {
-                input: JSON.stringify(input),
-                inputType: 'json',
-            });
-            const result = await run(n1, {});
-            assert.ok(result.msg, result.err && result.err.message);
-            assert.deepEqual(fixture.sdk.find((c) => c.body).body.input, input);
-        });
+        }
     });
 });

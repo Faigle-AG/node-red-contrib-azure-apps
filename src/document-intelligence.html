@@ -54,6 +54,12 @@
             features: { value: '' },
             queryFields: { value: '' },
             outputOptions: { value: '' },
+            output: {
+                value: 'analysis',
+                required: true,
+                validate: RED.validators.typedInput('outputType'),
+            },
+            outputType: { value: 'msg' },
             allowedHosts: {
                 value: '',
                 validate: function (v) {
@@ -100,12 +106,6 @@
                     return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
                 },
             },
-            output: {
-                value: 'analysis',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
-            },
-            outputType: { value: 'msg' },
         },
         inputs: 1,
         outputs: 1,
@@ -114,6 +114,37 @@
             return this.name || 'document intelligence';
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = {
+                allowedHosts: '',
+                allowedHostsOnly: false,
+                timeoutMs: 120000,
+                analysisTimeoutMs: 600000,
+                maxPolls: 600,
+                maxResponseSize: 100,
+            };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-endpoint').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -195,47 +226,6 @@
                     placeholder="https://<resource>.cognitiveservices.azure.com/"
                 />
                 <input type="hidden" id="node-input-endpointType" />
-            </div>
-
-            <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
-                </label>
-                <input
-                    type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="docs.contoso.com, *.proxy.contoso.com"
-                />
-            </div>
-
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
-
-            <div class="form-tips">
-                <i class="fa fa-exclamation-triangle"></i>
-                <strong>Security:</strong>
-                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
-                or JSONata is accepted only for
-                <code>*.cognitiveservices.azure.com</code>
-                ,
-                <code>*.cognitiveservices.azure.us</code>
-                ,
-                <code>*.cognitiveservices.azure.cn</code>
-                ,
-                <code>*.services.ai.azure.com</code>
-                , the regional
-                <code>*.api.cognitive.microsoft.com</code>
-                (and its
-                <code>.us</code>
-                /
-                <code>azure.cn</code>
-                equivalents) and the hosts listed above. A literal or env endpoint is not
-                restricted.
             </div>
         </fieldset>
 
@@ -354,7 +344,47 @@
         </fieldset>
 
         <fieldset class="node-red-fieldset">
-            <legend>Limits</legend>
+            <legend>Output</legend>
+            <div class="form-row">
+                <label for="node-input-output">
+                    <i class="fa fa-sign-out"></i>
+                    Target
+                </label>
+                <input type="text" id="node-input-output" />
+                <input type="hidden" id="node-input-outputType" />
+            </div>
+        </fieldset>
+
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
+            <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="docs.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                An Endpoint from msg, flow, global or JSONata must be on an Azure AI services domain
+                or one of these hosts.
+            </div>
 
             <div class="form-row">
                 <label for="node-input-timeoutMs">
@@ -411,19 +441,7 @@
                     placeholder="100 (0 = no limit)"
                 />
             </div>
-        </fieldset>
-
-        <fieldset class="node-red-fieldset">
-            <legend>Output</legend>
-            <div class="form-row">
-                <label for="node-input-output">
-                    <i class="fa fa-sign-out"></i>
-                    Target
-                </label>
-                <input type="text" id="node-input-output" />
-                <input type="hidden" id="node-input-outputType" />
-            </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -447,7 +465,7 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
   The model ID to use (e.g., `prebuilt-layout`, `prebuilt-invoice`, or a custom model ID).
 
 - **Document Data** _string | buffer | msg_ \
-  An HTTP/HTTPS URL string pointing to a document, or a binary Buffer of the file itself. With **Auto-Detect**, any string starting with `http` is sent as `urlSource`, and Azure (not Node-RED) fetches that URL. Choose **Base64 String** or **Buffer** when the data is untrusted text.
+  An HTTP/HTTPS URL string pointing to a document, or a binary Buffer of the file itself.
 
 - **Content Format** _string_ \
   Format of the extracted text content (`text` or `markdown`).
@@ -470,19 +488,11 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
 - **Add. Outputs** _string_ \
   Additional files to generate during analysis (`pdf`, `figures`).
 
-### Limits
+### Advanced
 
-- **Request (ms)**: timeout of each request, including reading its body (default 120000, `REQUEST_TIMEOUT`).
-- **Analysis (ms)**: deadline of the whole analysis, submit and polling included (default 600000, `ANALYSIS_TIMEOUT`).
-- **Max Polls**: polls before the node gives up (default 600, `POLL_LIMIT_EXCEEDED`).
-- **Max Response (MiB)**: size cap of each response body (default 100, `RESPONSE_TOO_LARGE`).
-
-`0` disables a limit. Polls follow the service's `Retry-After` (1-60 s, else 2 s). Only `notStarted` and `running` continue polling; `failed` ends with `ANALYSIS_FAILED` and any other status (for example `canceled`) with `ANALYSIS_NOT_COMPLETED`.
-
-### Security
-
-- The endpoint must use **https** (`INVALID_ENDPOINT`).
-- An Endpoint typed `msg`, `flow`, `global` or JSONata receives the key or token, so it is accepted only for `*.cognitiveservices.azure.com`, `*.cognitiveservices.azure.us`, `*.cognitiveservices.azure.cn`, `*.services.ai.azure.com`, the regional `*.api.cognitive.microsoft.com`, `*.api.cognitive.microsoft.us`, `*.api.cognitive.azure.cn` and the hosts in **Allowed Hosts** (`ENDPOINT_NOT_ALLOWED`). **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
-- The poll URL (`Operation-Location`) must use https on the endpoint's own origin (`INVALID_OPERATION_LOCATION`), and redirects are refused, so the credential never leaves the endpoint.
+- **Allowed Hosts**, **Only the hosts above**: an Endpoint from `msg`, `flow`, `global` or JSONata receives the key or token, so it must be on `*.cognitiveservices.azure.com` (or `.us`/`.cn`), `*.services.ai.azure.com`, a regional `*.api.cognitive.microsoft.com` (or `.microsoft.us`, `.azure.cn`) host or a listed host; otherwise `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
+- **Request (ms)** (default 120000), **Analysis (ms)** (default 600000), **Max Polls** (default 600) and **Max Response (MiB)** (default 100) bound each request, the whole analysis, the polling and each body (`REQUEST_TIMEOUT`, `ANALYSIS_TIMEOUT`, `POLL_LIMIT_EXCEEDED`, `RESPONSE_TOO_LARGE`); `0` disables a limit. Polls follow `Retry-After`; only `notStarted` and `running` continue (`ANALYSIS_FAILED`, `ANALYSIS_NOT_COMPLETED`).
+- The endpoint must use https (`INVALID_ENDPOINT`), the poll URL must be on the endpoint's origin (`INVALID_OPERATION_LOCATION`), and redirects are refused.
+- With **Auto-Detect**, any string starting with `http` is sent as a URL that Azure fetches. Use **Base64 String** or **Buffer** for untrusted text.
 </script>
 <!-- @formatter:on -->

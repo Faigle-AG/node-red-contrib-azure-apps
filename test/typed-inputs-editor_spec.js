@@ -1,16 +1,12 @@
 'use strict';
 
 const assert = require('assert/strict');
-const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { SRC, loadEditor } = require('./helpers/editor');
 
-// Phase 2.9: what each Azure editor offers. T1 pins, per typed field, the offered types in order
-// (the custom ai-search-query entries by their type ID, plus their options or validator), the
-// selected default type, the type-field binding and the saved defaults, and that no other typed
-// inputs exist.
-
-const SRC = path.join(__dirname, '../src');
+// What each Azure editor offers: per typed field, the offered types in order (the custom
+// ai-search-query entries by their type ID, plus their options or validator), the selected default
+// type, the type-field binding and the saved defaults, and that no other typed inputs exist.
 
 const VALUE = ['msg', 'flow', 'global', 'str', 'jsonata', 'env'];
 const TARGET = ['msg', 'flow', 'global'];
@@ -206,57 +202,13 @@ const QUERY_VALIDATED = {
     ],
 };
 
-// Runs an editor's registration script and its oneditprepare against a recording jQuery stub, and
-// returns the registered definition and every typedInput it creates, by field.
-function loadEditor(file, nodeType) {
-    const html = fs.readFileSync(path.join(SRC, file), 'utf8');
-    const registered = new Map();
-    const inputs = {};
-    const element = (selector) =>
-        new Proxy(function () {}, {
-            get(target, prop) {
-                if (prop === 'selector') return selector;
-                if (prop === 'length') return 0;
-                if (prop === 'typedInput') {
-                    return (options) => {
-                        inputs[selector.replace(/^#node-(config-)?input-/, '')] = {
-                            options,
-                            // Copied into this realm: the editor script runs in its own.
-                            types: Array.from(options.types, (t) =>
-                                typeof t === 'string' ? t : t.value,
-                            ),
-                            default: options.default,
-                            typeField: options.typeField && options.typeField.selector,
-                        };
-                        return element(selector);
-                    };
-                }
-                // val() reads an empty value; val(x) sets it and chains.
-                if (prop === 'val') return (...args) => (args.length ? element(selector) : '');
-                if (prop === 'prop' || prop === 'is') return () => false;
-                return () => element(selector);
-            },
-            apply: () => element(selector),
-        });
-    const anything = () =>
-        new Proxy(function () {}, { get: () => anything(), apply: () => anything() });
-    const RED = {
-        nodes: { registerType: (type, definition) => registered.set(type, definition) },
-        validators: anything(),
-        settings: anything(),
-        _: (key) => key,
-    };
-    for (const [, source] of html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g))
-        vm.runInNewContext(source, { RED, $: (selector) => element(String(selector)) });
-    const definition = registered.get(nodeType);
-    const self = Object.fromEntries(
-        Object.entries(definition.defaults).map(([key, spec]) => [key, spec.value]),
-    );
-    definition.oneditprepare.call(self);
-    return { definition, inputs };
+// The registered definition, the editor html and every typedInput oneditprepare creates, by field.
+function loadTyped(file, nodeType) {
+    const { html, definitions, prepare } = loadEditor(file);
+    return { html, definition: definitions.get(nodeType), inputs: prepare(nodeType).typedInputs };
 }
 
-describe('typed inputs (Phase 2.9): Azure editors', function () {
+describe('typed inputs: Azure editors', function () {
     it('covers all 61 typed fields of the 16 nodes', function () {
         const fields = Object.values(EDITORS).flatMap(([, f]) => Object.keys(f));
         assert.equal(Object.keys(EDITORS).length, 16);
@@ -265,7 +217,7 @@ describe('typed inputs (Phase 2.9): Azure editors', function () {
 
     for (const [file, [nodeType, fields]] of Object.entries(EDITORS)) {
         describe(nodeType, function () {
-            const { definition, inputs } = loadEditor(file, nodeType);
+            const { html, definition, inputs } = loadTyped(file, nodeType);
             const prefix = nodeType.endsWith('-config') ? 'node-config-input' : 'node-input';
 
             it('creates exactly the expected typed inputs', function () {
@@ -277,6 +229,8 @@ describe('typed inputs (Phase 2.9): Azure editors', function () {
                     assert.deepEqual(inputs[name].types, expected.types);
                     assert.equal(inputs[name].default, expected.type);
                     assert.equal(inputs[name].typeField, `#${prefix}-${name}Type`);
+                    assert.match(html, new RegExp(`id="${prefix}-${name}Type"`));
+                    assert.ok(expected.types.includes(expected.type));
                     assert.equal(definition.defaults[name].value, expected.value);
                     assert.equal(definition.defaults[`${name}Type`].value, expected.type);
                 });
@@ -284,7 +238,7 @@ describe('typed inputs (Phase 2.9): Azure editors', function () {
         });
     }
 
-    describe('T2 runtime parity', function () {
+    describe('runtime parity', function () {
         // Each runtime's list, by field, equals its editor's offer. The User ID is offered by the
         // email configuration, which owns its list, and checked by the three email nodes.
         for (const [file, [nodeType, fields]] of Object.entries(EDITORS)) {
@@ -299,7 +253,7 @@ describe('typed inputs (Phase 2.9): Azure editors', function () {
     });
 
     describe('azure-ai-search-query custom entries', function () {
-        const { inputs } = loadEditor('ai-search-query.html', 'azure-ai-search-query');
+        const { inputs } = loadTyped('ai-search-query.html', 'azure-ai-search-query');
         const custom = (name, type) =>
             Array.from(inputs[name].options.types).find(
                 (t) => typeof t === 'object' && t.value === type,

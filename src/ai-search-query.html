@@ -109,28 +109,6 @@
             semanticConfigurationType: { value: 'str' },
             additionalParameters: { value: '{}' },
             additionalParametersType: { value: 'json' },
-            allowedHosts: {
-                value: '',
-                validate: function (v) {
-                    return String(v || '')
-                        .split(/[\s,;]+/)
-                        .every(function (host) {
-                            return (
-                                !host ||
-                                /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?$/i.test(
-                                    host,
-                                )
-                            );
-                        });
-                },
-            },
-            allowedHostsOnly: { value: false },
-            maxResponseSize: {
-                value: 100,
-                validate: function (v) {
-                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
-                },
-            },
             output: {
                 value: 'payload',
                 required: true,
@@ -164,6 +142,28 @@
                 ),
             },
             enableLoggingType: { value: 'bool' },
+            allowedHosts: {
+                value: '',
+                validate: function (v) {
+                    return String(v || '')
+                        .split(/[\s,;]+/)
+                        .every(function (host) {
+                            return (
+                                !host ||
+                                /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?$/i.test(
+                                    host,
+                                )
+                            );
+                        });
+                },
+            },
+            allowedHostsOnly: { value: false },
+            maxResponseSize: {
+                value: 100,
+                validate: function (v) {
+                    return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
+                },
+            },
         },
         inputs: 1,
         outputs: 1,
@@ -175,6 +175,34 @@
             );
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = {
+                allowedHosts: '',
+                allowedHostsOnly: false,
+                maxResponseSize: 100,
+            };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-endpoint').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -318,38 +346,6 @@
             </div>
 
             <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
-                </label>
-                <input
-                    type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="search.contoso.com, *.proxy.contoso.com"
-                />
-            </div>
-
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
-
-            <div class="form-tips">
-                <i class="fa fa-exclamation-triangle"></i>
-                <strong>Security:</strong>
-                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
-                or JSONata is accepted only for
-                <code>*.search.windows.net</code>
-                ,
-                <code>*.search.azure.us</code>
-                ,
-                <code>*.search.azure.cn</code>
-                and the hosts listed above. A literal or env endpoint is not restricted.
-            </div>
-
-            <div class="form-row">
                 <label for="node-input-indexName">
                     <i class="fa fa-database"></i>
                     Index
@@ -479,20 +475,6 @@
             </div>
 
             <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="100 (0 = no limit)"
-                />
-            </div>
-
-            <div class="form-row">
                 <label for="node-input-enableLogging">
                     <i class="fa fa-info-circle"></i>
                     Logging
@@ -523,6 +505,52 @@
                 <input type="hidden" id="node-input-outputType" />
             </div>
         </fieldset>
+
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
+            <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="search.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                An Endpoint from msg, flow, global or JSONata must be on an Azure AI Search domain
+                or one of these hosts.
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="100 (0 = no limit)"
+                />
+            </div>
+        </div>
     </div>
 </script>
 
@@ -568,13 +596,13 @@ For query-only Entra access, assign the Node-RED identity the **Search Index Dat
 
   An empty **string** leaves filtering disabled, as before. A dynamic source must resolve to a non-empty string; missing, empty, or non-string values fail the node before a request is sent. Use the string `false` to intentionally match no documents.
 
-  Existing flows without `filterType` continue to use a literal string. **Parameters** from `msg`, `flow`, `global` or JSONata are combined with it as `(<Filter>) and (<Parameters filter>)`; static JSON **Parameters** still replace it.
+  Static JSON **Parameters** can still override `filter`; **Parameters** from `msg`, `flow`, `global` or JSONata are combined with it (see **Advanced**).
 
 - **Top**, **Skip** _msg | flow | global | number | jsonata | env_ \
   Integer paging values: Top >= 1, Skip >= 0. Numbers or numeric strings are accepted. Empty strings or `null` omit these optional parameters; unresolved dynamic properties fail the node.
 
 - **Total Count** _msg | flow | global | boolean | jsonata | env_ \
-  Formerly the Return total count checkbox. Accepts boolean `true`/`false`, or the strings `"true"`/`"false"`. The string `"false"` is not treated as true.
+  Accepts boolean `true`/`false`, or the strings `"true"`/`"false"`. The string `"false"` is not treated as true.
 
 - **Semantic Config** _msg | flow | global | string | jsonata | env_ \
   Optional semantic configuration name, normally used with Query Type = `semantic`. An empty string or `null` omits it; unresolved dynamic properties fail the node.
@@ -586,11 +614,7 @@ For query-only Entra access, assign the Node-RED identity the **Search Index Dat
   Enables request metadata logging for the current message; default false.
 
 - **Parameters** _msg | flow | global | JSON | jsonata | env_ \
-  Additional Search Documents POST body properties, for advanced options such as `vectorQueries`, `facets`, `answers`, `captions`, `orderby`, `scoringProfile`, or `semanticQuery`.
-
-  Static **JSON** or **env** Parameters are written by the flow author and are applied after the editor fields, so they can override them.
-
-  Parameters from `msg`, `flow`, `global` or JSONata cannot widen the configured query: their `filter` (any key case) is combined as `(<Filter>) and (<Parameters filter>)` and must form one closed group outside string literals (`FILTER_INVALID` otherwise), their `top` can only lower **Top**, and while a Filter is configured a `vectorQueries` item may not carry its own `filterOverride` (`PARAMETERS_CONFLICT`). All other options override the editor fields as before, for example `queryType: "semantic"`, `searchMode` or `select`.
+  Additional Search Documents POST body properties. These values are applied after the editor fields and therefore can override them, except that Parameters from runtime data cannot widen the Filter or raise Top (see **Advanced**). Use this for advanced options such as `vectorQueries`, `facets`, `answers`, `captions`, `orderby`, `scoringProfile`, or `semanticQuery`.
 
   Example vector query:
 
@@ -613,19 +637,9 @@ For query-only Entra access, assign the Node-RED identity the **Search Index Dat
 - **Output To** _msg | flow | global_ \
   Destination for the selected output value.
 
-### Compatibility and dynamic values
+### Dynamic values
 
-Existing flows without the new type properties keep their literal values. Endpoint, Index, Search Text, Parameters, and Output To retain their existing typed-input support. Authentication and the Name label are unchanged.
-
-Select the `msg` type and enter a path such as `aiSearch.select`, without the `msg.` prefix. Dynamic values are resolved using the existing property helper for every message; no resolved values are stored on the node. Invalid types, enum values, or missing dynamic sources fail before the HTTP request. Filter remains fail-closed, including for `null` and empty strings.
-
-Parameters still override request-body fields after those fields have been resolved and validated, except that Parameters from runtime data cannot widen the Filter or raise Top (see **Parameters**). Parameters never change the local Timeout, Logging, or output mode. Leave Parameters at `{}` unless an override is intended.
-
-### Security
-
-- **Endpoint from msg**: the endpoint receives the API key or Entra token. An Endpoint typed `msg`, `flow`, `global` or JSONata is accepted only for `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn` and the hosts in **Allowed Hosts** (an exact host or `*.example.com`); otherwise the node fails with `ENDPOINT_NOT_ALLOWED` before requesting a token. **Only the hosts above** drops the Azure defaults. Anyone can create a search service under the Azure suffixes, so pin your own hosts when msg is untrusted. Literal and env endpoints are not restricted.
-- **Index** must be 1-128 lowercase letters, digits or dashes and start with a letter or digit (`INVALID_INDEX_NAME`).
-- **Max Response (MiB)** (default 100, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). The timeout covers the whole request, including reading the body. Redirects are refused (`REDIRECT_NOT_ALLOWED`).
+Select the `msg` type and enter a path such as `aiSearch.select`, without the `msg.` prefix. Values are resolved for every message; invalid types, enum values or missing dynamic sources fail before the HTTP request. Parameters cannot override the local Timeout, Logging or output mode.
 
 ### Output
 
@@ -644,5 +658,12 @@ msg.azureSearch = {
 ```
 
 With **Documents only**, the configured output receives the service response `value` array. With **Complete response object**, it receives the full JSON response.
+
+### Advanced
+
+- **Allowed Hosts**, **Only the hosts above**: an Endpoint from `msg`, `flow`, `global` or JSONata receives the API key or Entra token, so it must be on `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn` or a listed host (`search.contoso.com`, or `*.contoso.com` for subdomains); otherwise the node fails with `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Anyone can create a service under the Azure domains, so pin your own hosts when msg is untrusted. Literal and env endpoints are not restricted.
+- **Max Response (MiB)**: response size cap, default 100, `0` = no limit (`RESPONSE_TOO_LARGE`). The timeout covers reading the body, and redirects are refused.
+- The index name must be 1-128 lowercase letters, digits or dashes, starting with a letter or digit (`INVALID_INDEX_NAME`).
+- **Parameters** from `msg`, `flow`, `global` or JSONata cannot widen the query: their `filter` (any key case) is combined as `(<Filter>) and (<Parameters filter>)` and must be one closed group (`FILTER_INVALID`), their `top` can only lower **Top**, and while a Filter is configured a `vectorQueries` item may not carry `filterOverride` (`PARAMETERS_CONFLICT`). Other options override as before.
 </script>
 <!-- @formatter:on -->

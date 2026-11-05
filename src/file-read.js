@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or read.
 const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -12,13 +12,7 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
+    const { createError, getFileClient } = safety;
 
     function isNotFound(err) {
         return Boolean(
@@ -28,31 +22,6 @@ module.exports = function (RED) {
                 err.code === 'ResourceNotFound' ||
                 err.code === 'ParentNotFound'),
         );
-    }
-
-    function normalizeAzurePath(value) {
-        if (typeof value !== 'string') {
-            throw createError('Source path must resolve to a string', 'INVALID_PATH');
-        }
-
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-
-        if (!normalized) {
-            throw createError('Source path is missing', 'SOURCE_PATH_MISSING');
-        }
-
-        const segments = normalized.split('/');
-        if (segments.some((segment) => segment === '.' || segment === '..')) {
-            throw createError('Source path cannot contain . or .. segments', 'INVALID_PATH');
-        }
-        safety.assertValidNames(normalized, 'Source path');
-
-        return normalized;
     }
 
     function resolveActions(action) {
@@ -80,18 +49,6 @@ module.exports = function (RED) {
         }
 
         return { runRead, runExists, runStat };
-    }
-
-    function getFileClient(shareClient, filename) {
-        const segments = filename.split('/');
-        const fileName = segments.pop();
-        let directoryClient = shareClient.rootDirectoryClient;
-
-        for (const segment of segments) {
-            directoryClient = directoryClient.getDirectoryClient(segment);
-        }
-
-        return directoryClient.getFileClient(fileName);
     }
 
     // Downloads the whole file. With a size limit, the size is taken from the properties (fetched
@@ -251,7 +208,9 @@ module.exports = function (RED) {
                 // The node may have closed while the share and path were read.
                 if (closing) return finishClosed();
                 const shareName = safety.validateShareName(currentShareName);
-                const filename = normalizeAzurePath(sourcePathRaw);
+                const filename = safety.normalizePath(sourcePathRaw, 'Source path', {
+                    missingCode: 'SOURCE_PATH_MISSING',
+                });
                 safety.assertInsideBase(filename, baseDirectory, 'Source path');
                 const parsed = path.posix.parse(filename);
 

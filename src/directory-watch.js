@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or watched.
 const TYPES = {
     shareName: ['flow', 'global', 'str', 'jsonata', 'env'],
@@ -13,41 +13,7 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
-
-    function normalizeAzurePath(value, label) {
-        if (value === undefined || value === null) value = '';
-        if (typeof value !== 'string') {
-            throw createError(`${label} must resolve to a string`, 'INVALID_PATH');
-        }
-
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-
-        if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
-            throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
-        }
-        safety.assertValidNames(normalized, label);
-
-        return normalized;
-    }
-
-    function getDirectoryClient(shareClient, directoryPath) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        for (const segment of directoryPath.split('/')) client = client.getDirectoryClient(segment);
-        return client;
-    }
+    const { createError, getDirectoryClient, getFileClient } = safety;
 
     // Upper bound for the poll backoff during an outage; never shorter than the poll interval.
     const MAX_BACKOFF_MS = 60000;
@@ -289,14 +255,6 @@ module.exports = function (RED) {
             await sendEvent(entry, eventType);
         }
 
-        function getFileClient(filePath) {
-            const directory = path.posix.dirname(filePath);
-            return getDirectoryClient(
-                node.shareClient,
-                directory === '.' ? '' : directory,
-            ).getFileClient(path.posix.basename(filePath));
-        }
-
         // A current record that is neither missing nor being checked always keeps a timer.
         function ensureScheduled(record, again) {
             if (pendingFiles.get(record.path) !== record || record.missing || record.inFlight)
@@ -321,7 +279,7 @@ module.exports = function (RED) {
             record.inFlight = true;
             let properties;
             try {
-                properties = await getProperties(getFileClient(record.path));
+                properties = await getProperties(getFileClient(node.shareClient, record.path));
             } catch (err) {
                 record.inFlight = false;
                 if (stopped) return;
@@ -641,7 +599,9 @@ module.exports = function (RED) {
 
                 const sourceRaw = await node.getTypedProperty(node.source, node.sourceType, {});
                 if (stopped) return;
-                node.resolvedSource = normalizeAzurePath(sourceRaw, 'Source path');
+                node.resolvedSource = safety.normalizePath(sourceRaw, 'Source path', {
+                    nullAsEmpty: true,
+                });
 
                 // Compiled once: an invalid pattern stops the watcher instead of failing every poll.
                 node.ignoreRegex = node.ignoredFiles ? new RegExp(node.ignoredFiles) : null;

@@ -76,6 +76,8 @@
                     return Number.isInteger(Number(v)) && Number(v) >= 1000;
                 },
             },
+            includeRawResponse: { value: false },
+            enableLogging: { value: false },
             allowedHosts: {
                 value: '',
                 validate: function (v) {
@@ -99,10 +101,37 @@
                 },
             },
             userItemsOnly: { value: false },
-            includeRawResponse: { value: false },
-            enableLogging: { value: false },
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = {
+                allowedHosts: '',
+                allowedHostsOnly: false,
+                maxResponseSize: 16,
+                userItemsOnly: false,
+            };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             if (!this.output || typeof this.output !== 'string') {
                 this.output = 'payload';
             }
@@ -183,44 +212,6 @@
             </div>
 
             <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
-                </label>
-                <input
-                    type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="llm.contoso.com, *.proxy.contoso.com"
-                />
-            </div>
-
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
-
-            <div class="form-tips">
-                <i class="fa fa-exclamation-triangle"></i>
-                <strong>Security:</strong>
-                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
-                or JSONata is accepted only for
-                <code>*.openai.azure.com</code>
-                ,
-                <code>*.openai.azure.us</code>
-                ,
-                <code>*.services.ai.azure.com</code>
-                ,
-                <code>*.cognitiveservices.azure.com</code>
-                ,
-                <code>*.cognitiveservices.azure.us</code>
-                ,
-                <code>*.cognitiveservices.azure.cn</code>
-                and the hosts listed above. A literal or env endpoint is not restricted.
-            </div>
-
-            <div class="form-row">
                 <label for="node-input-model">
                     <i class="fa fa-cube"></i>
                     Model
@@ -253,13 +244,6 @@
                 </label>
                 <input type="text" id="node-input-input" />
                 <input type="hidden" id="node-input-inputType" />
-            </div>
-
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-userItemsOnly" />
-                <label for="node-input-userItemsOnly">
-                    Accept only user-role items in input arrays
-                </label>
             </div>
 
             <div class="form-row">
@@ -306,20 +290,6 @@
                 </label>
                 <input type="number" id="node-input-timeoutMs" min="1000" step="1000" />
             </div>
-
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="16 (0 = no limit)"
-                />
-            </div>
         </fieldset>
 
         <fieldset class="node-red-fieldset">
@@ -357,6 +327,59 @@
                 <label for="node-input-enableLogging">Enable request metadata logging</label>
             </div>
         </fieldset>
+
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
+            <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="llm.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                An Endpoint from msg, flow, global or JSONata must be on an Azure OpenAI or Foundry
+                domain or one of these hosts.
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-userItemsOnly" />
+                <label for="node-input-userItemsOnly">
+                    Accept only user-role items in input arrays
+                </label>
+            </div>
+        </div>
     </div>
 </script>
 
@@ -397,8 +420,6 @@ For Entra ID, assign the Node-RED identity the **Foundry User** role on the rele
 - **Input** _typed value_ \
   Prompt data. Strings and Responses API input arrays (for example a JSON literal) are sent directly. Buffers are converted to UTF-8. Other objects, including Azure Document Intelligence results, are JSON-encoded.
 
-  An array from msg is sent verbatim, including `system` or `developer` items next to the configured Instructions and `input_file`/`input_image` URLs that the service fetches. Enable **Accept only user-role items in input arrays** when the array comes from untrusted data; other items then fail with `INPUT_ROLE_NOT_ALLOWED`.
-
 - **Max Tokens** _integer_ \
   Optional `max_output_tokens` value.
 
@@ -416,11 +437,6 @@ For Entra ID, assign the Node-RED identity the **Foundry User** role on the rele
 
 - **Output To** _msg | flow | global_ \
   Destination for the selected output value.
-
-### Security
-
-- **Endpoint from msg**: the endpoint receives the API key or Entra token. An Endpoint typed `msg`, `flow`, `global` or JSONata is accepted only for `*.openai.azure.com`, `*.openai.azure.us`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com`, `*.cognitiveservices.azure.us`, `*.cognitiveservices.azure.cn` and the hosts in **Allowed Hosts**; otherwise it fails with `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
-- **Max Response (MiB)** (default 16, `0` = no limit) caps each response body (`RESPONSE_TOO_LARGE`, not retried). The timeout of each attempt covers reading the body. Redirects are refused.
 
 ### Output
 
@@ -447,10 +463,12 @@ Configure **Input** as the message property containing extracted Markdown or JSO
 
 ### 401 troubleshooting
 
-A 401 response normally indicates an expired token, the wrong token audience, an incorrect endpoint, or a missing role assignment. Entra ID tokens for this node are always requested with:
+A 401 response normally indicates an expired token, the wrong token audience (see **Authentication**), an incorrect endpoint, or a missing role assignment.
 
-```text
-https://ai.azure.com/.default
-```
+### Advanced
+
+- **Allowed Hosts**, **Only the hosts above**: an Endpoint from `msg`, `flow`, `global` or JSONata receives the key or token, so it must be on `*.openai.azure.com`, `*.openai.azure.us`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com` (or `.us`/`.cn`) or a listed host; otherwise `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Literal and env endpoints are not restricted.
+- **Max Response (MiB)**: size cap of each response body, default 16, `0` = no limit (`RESPONSE_TOO_LARGE`, not retried). Each attempt's timeout covers reading the body; redirects are refused.
+- **Accept only user-role items in input arrays**: off by default. Otherwise an array from msg is sent verbatim, including `system` or `developer` items and `input_file`/`input_image` URLs; when on, such items fail with `INPUT_ROLE_NOT_ALLOWED`.
 </script>
 <!-- @formatter:on -->

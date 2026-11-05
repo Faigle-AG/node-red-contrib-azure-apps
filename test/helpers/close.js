@@ -2,10 +2,10 @@
 
 const assert = require('assert/strict');
 const { AsyncLocalStorage } = require('async_hooks');
+const helper = require('node-red-node-test-helper');
 
-// Shared fixtures for the close tests (Phase 2.8): calls the test holds and releases, a fake
-// fetch that honours abort signals like the real one, and an observer for what a node reports
-// after close. Nothing leaves the process.
+// Shared fixtures for the close tests: calls the test holds and releases, a fake fetch that honours
+// abort signals like the real one, and an observer for what a node reports after close.
 
 function deferred() {
     let resolve, reject;
@@ -27,9 +27,8 @@ function abortError() {
 
 // The fetch fence. Global fetch is replaced once, for the whole run, and never restored: each
 // request goes to the fake of the test whose work started it (tracked through the async context).
-// Work that outlives its test, such as a timer left by code that ignores close, can then neither
-// reach the network nor land in a later test's fake; it is refused and recorded in
-// `strayRequests`, and the run fails at the end if there were any.
+// Work that outlives its test can then neither reach the network nor land in a later test's fake;
+// it is refused and recorded in `strayRequests`, and the run fails at the end if there were any.
 const fetchOwner = new AsyncLocalStorage();
 const strayRequests = [];
 let fenceInstalled = false;
@@ -53,8 +52,7 @@ function installFetchFence() {
 }
 
 // A fake fetch for the current test, behind the fence. Each request waits until the test answers
-// it; an aborted signal rejects it with an AbortError, as fetch does. restore() ends the fixture:
-// later requests from this test's work are refused.
+// it; an aborted signal rejects it with an AbortError, as fetch does. restore() ends the fixture.
 function fakeFetch() {
     installFetchFence();
     const requests = [];
@@ -86,6 +84,27 @@ function response(body, { ok = true, status = 200, json, text, headers = {} } = 
     };
 }
 
+// A fake azure-auth-config. Token requests are counted and answered at once, or, while
+// `tokens.hold` is set, wait in `tokens.held` for the test.
+function fakeAuth() {
+    const tokens = { hold: false, held: [], calls: 0 };
+    function module(RED) {
+        RED.nodes.registerType('azure-auth-config', function (config) {
+            RED.nodes.createNode(this, config);
+            this.authType = config.authType || 'apiKey';
+            this.getApiKey = () => 'test-api-key';
+            this.getToken = () => {
+                tokens.calls += 1;
+                if (!tokens.hold) return Promise.resolve('fake-token');
+                const call = deferred();
+                tokens.held.push(call);
+                return call.promise;
+            };
+        });
+    }
+    return { tokens, module };
+}
+
 // Replaces a node method (getTypedProperty, setTypedProperty, ...) with calls the test releases.
 function holdCalls(target, method) {
     const held = [];
@@ -97,8 +116,8 @@ function holdCalls(target, method) {
     return held;
 }
 
-// Holds only the first call of a node method; later calls go to the original. Release the held
-// call with its real result through `release()`.
+// Holds only the first call of a node method; later calls go to the original. `release()` gives
+// the held call its real result.
 function holdFirst(target, method) {
     const original = target[method].bind(target);
     const held = [];
@@ -111,18 +130,10 @@ function holdFirst(target, method) {
     return held;
 }
 
-// Releases held calls in order, including calls the released ones go on to make.
-async function releaseAll(held, value) {
-    for (let i = 0; i < held.length; i += 1) {
-        held[i].resolve(typeof value === 'function' ? value(held[i].args, i) : value);
-        await settle();
-    }
-}
-
 // Records what a node reports from the moment of the call: completions (done/_complete), sends
 // (messages reaching the wired helper node `out`), statuses, errors and warnings. The empty status
 // that close itself sets (status.clear) is not counted.
-function observe(helper, node) {
+function observe(node) {
     const seen = { completions: [], sends: 0, statuses: [], errors: [], warnings: [] };
     const complete = node._complete;
     node._complete = function (msg, err) {
@@ -136,6 +147,26 @@ function observe(helper, node) {
     });
     node.on('call:error', (call) => seen.errors.push(call.args[0]));
     node.on('call:warn', (call) => seen.warnings.push(call.args[0]));
+    return seen;
+}
+
+// Closes the node while the test holds its work, then runs `release` and returns what the node
+// reported from close on.
+async function closeThen(node, release, close = () => node.close()) {
+    await close();
+    const seen = observe(node);
+    await release();
+    await settle();
+    return seen;
+}
+
+// Releases the held work in the same tick as close.
+async function closeAt(node, release) {
+    release();
+    const closed = node.close();
+    const seen = observe(node);
+    await closed;
+    await settle();
     return seen;
 }
 
@@ -156,62 +187,21 @@ function lateStatuses(node) {
 }
 
 // A node that closed with work in flight reports nothing more and completes once per input.
-function assertQuiet(assert, seen, completions = 1) {
+function assertQuiet(seen, completions = 1) {
     assert.deepEqual(seen.completions, new Array(completions).fill(undefined));
     assert.equal(seen.sends, 0);
     assert.deepEqual(seen.statuses, []);
     assert.deepEqual(seen.errors, []);
 }
 
-// A fake azure-auth-config whose token requests the test can hold.
-function fakeAuthConfig(tokens) {
-    return function (RED) {
-        function FakeAzureAuthConfigNode(config) {
-            RED.nodes.createNode(this, config);
-            this.authType = config.authType || 'apiKey';
-            this.getApiKey = () => 'test-api-key';
-            this.getToken = () => {
-                tokens.calls += 1;
-                return tokens.hold ? tokens.next() : Promise.resolve('fake-token');
-            };
-        }
-        RED.nodes.registerType('azure-auth-config', FakeAzureAuthConfigNode);
-    };
-}
-
-// Token requests are counted and answered at once unless `hold` is set, in which case each waits
-// in `held`.
-function tokenControl() {
-    const tokens = { hold: false, held: [], calls: 0 };
-    tokens.next = () => {
-        const call = deferred();
-        tokens.held.push(call);
-        return call.promise;
-    };
-    return tokens;
-}
-
-// Makes the first AbortController.abort() call throw, to check that close still aborts the rest.
-function failFirstAbort() {
-    const original = AbortController.prototype.abort;
-    let failed = false;
-    AbortController.prototype.abort = function (...args) {
-        if (!failed) {
-            failed = true;
-            throw new Error('abort failed');
-        }
-        return original.apply(this, args);
-    };
-    return () => (AbortController.prototype.abort = original);
-}
-
-// Counts AbortController.abort() calls made while `action` runs, such as a close that should
-// leave finished requests alone.
-async function countAborts(action) {
+// Counts AbortController.abort() calls made while `action` runs; with `failFirst`, the first one
+// throws, to check that close still aborts the rest.
+async function countAborts(action, { failFirst = false } = {}) {
     const original = AbortController.prototype.abort;
     let count = 0;
     AbortController.prototype.abort = function (...args) {
         count += 1;
+        if (failFirst && count === 1) throw new Error('abort failed');
         return original.apply(this, args);
     };
     try {
@@ -225,18 +215,16 @@ async function countAborts(action) {
 module.exports = {
     deferred,
     settle,
-    abortError,
     fakeFetch,
+    strayRequests,
     response,
+    fakeAuth,
     holdCalls,
     holdFirst,
-    releaseAll,
     observe,
-    assertQuiet,
-    fakeAuthConfig,
-    tokenControl,
-    failFirstAbort,
-    countAborts,
-    strayRequests,
+    closeThen,
+    closeAt,
     lateStatuses,
+    assertQuiet,
+    countAborts,
 };

@@ -1,4 +1,4 @@
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or requested.
 const TYPES = {
     endpoint: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],

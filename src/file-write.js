@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or changed.
 const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -12,105 +12,14 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    const MAX_RANGE_SIZE = 4 * 1024 * 1024;
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
-
-    function normalizeAzurePath(value, label = 'Target path') {
-        if (typeof value !== 'string') {
-            throw createError(`${label} must resolve to a string`, 'INVALID_PATH');
-        }
-
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-
-        if (!normalized) throw createError(`${label} is missing`, 'TARGET_PATH_MISSING');
-
-        const segments = normalized.split('/');
-        if (segments.some((segment) => segment === '.' || segment === '..')) {
-            throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
-        }
-        safety.assertValidNames(normalized, label);
-
-        return normalized;
-    }
-
-    function splitFilePath(filename) {
-        const segments = filename.split('/');
-        const fileName = segments.pop();
-        return {
-            directoryPath: segments.join('/'),
-            fileName,
-        };
-    }
-
-    function getDirectoryClient(shareClient, directoryPath) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-
-        for (const segment of directoryPath.split('/')) {
-            client = client.getDirectoryClient(segment);
-        }
-        return client;
-    }
-
-    // Creates each missing level of directoryPath. After close it stops between levels; `changed`
-    // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress, request) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        const segments = directoryPath.split('/');
-        for (let index = 0; index < segments.length; index += 1) {
-            if (index > 0) progress.boundary();
-            client = client.getDirectoryClient(segments[index]);
-            const level = client;
-            const response = await progress.mutate(() =>
-                request((signal) => level.createIfNotExists({ abortSignal: signal })),
-            );
-            if (response.succeeded) progress.changed = true;
-        }
-        return client;
-    }
-
-    // A storage action's progress after close (Phase 2.8e): the action stops at the next boundary
-    // between independent steps. Once storage has changed, or may have changed (`changed`: a
-    // confirmed change, or a mutating call that failed with unknown effects), whatever ends the
-    // action after close is reported: the stop (NODE_CLOSING) or the storage call's own error.
-    // Before that, it completes quietly.
-    function createProgress(label, isClosing) {
-        const progress = {
-            changed: false,
-            boundary() {
-                if (isClosing()) {
-                    throw createError(
-                        `${label} stopped on close before it completed; changes already made were kept`,
-                        'NODE_CLOSING',
-                    );
-                }
-            },
-            // Runs one mutating SDK call. A call that fails may still have changed storage, so
-            // its failure counts as a change.
-            async mutate(call) {
-                try {
-                    return await call();
-                } catch (err) {
-                    progress.changed = true;
-                    throw err;
-                }
-            },
-        };
-        return progress;
-    }
+    const {
+        createError,
+        splitFilePath,
+        getDirectoryClient,
+        ensureDirectory,
+        createProgress,
+        MAX_RANGE_SIZE,
+    } = safety;
 
     function normalizeWriteData(value) {
         if (value === undefined) {
@@ -328,7 +237,9 @@ module.exports = function (RED) {
                     throw createError('Data to write is undefined', 'DATA_MISSING');
 
                 const shareName = safety.validateShareName(shareNameRaw);
-                const targetPath = normalizeAzurePath(targetRaw);
+                const targetPath = safety.normalizePath(targetRaw, 'Target path', {
+                    missingCode: 'TARGET_PATH_MISSING',
+                });
                 safety.assertInsideBase(targetPath, baseDirectory, 'Target path');
                 const filePath = splitFilePath(targetPath);
                 const parsed = path.posix.parse(targetPath);

@@ -83,6 +83,30 @@
             return this.name || 'email - write';
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { timeoutMs: 120000, maxResponseSize: 16 };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-to').typedInput({
                 default: 'msg',
                 types: ['msg', 'flow', 'global', 'str', 'json', 'jsonata', 'env'],
@@ -191,9 +215,13 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Limits</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-timeoutMs">
                     <i class="fa fa-clock-o"></i>
@@ -221,7 +249,7 @@
                     placeholder="16 (0 = no limit)"
                 />
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -249,12 +277,6 @@ Sends an email from an Azure user's mailbox through Microsoft Graph using the se
 
 - **Attachments** _msg | flow | global | JSON | jsonata_ \
   An array of objects containing `name` and `content` (base64 string or Node.js Buffer).
-
-### Limits and security
-
-- **Timeout (ms)** (default 120000, `0` = no limit) covers the Graph request, including reading an error body (`REQUEST_TIMEOUT`). **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). Redirects are refused.
-- A Mailbox from msg can send as any mailbox the app registration may use (`Mail.Send` is tenant-wide by default); restrict it with **Allowed** in the Azure Email Config. User IDs `.` and `..` are refused (`INVALID_USER_ID`).
-- The body is sent as HTML, so untrusted msg content reaches the recipients as HTML.
 
 ---
 
@@ -285,5 +307,11 @@ Sends an email from an Azure user's mailbox through Microsoft Graph using the se
 
   - **msg.email.status** _string_ \
     The status of the operation (`sent`).
+
+### Advanced
+
+- **Timeout (ms)** (default 120000) covers each Graph request including its body (`REQUEST_TIMEOUT`); **Max Response (MiB)** (default 16) caps the response (`RESPONSE_TOO_LARGE`). `0` disables a limit. Redirects are refused.
+- A Mailbox from `msg`, `flow`, `global` or JSONata can name any mailbox the app registration may access; restrict it with **Allowed** in the Azure Email Config.
+- User IDs `.` and `..` are refused (`INVALID_USER_ID`). The body is sent as HTML, so untrusted msg content reaches the recipients as HTML.
 </script>
 <!-- @formatter:on -->

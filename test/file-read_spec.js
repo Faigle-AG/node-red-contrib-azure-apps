@@ -2,36 +2,25 @@ const assert = require('assert/strict');
 const helper = require('node-red-node-test-helper');
 const fileReadNode = require('../src/file-read.js');
 const catchNode = require('@node-red/nodes/core/common/25-catch.js');
-const { FakeShareServiceClient, fakeConfigNode } = require('./helpers/fake-share');
+const { FakeShareServiceClient, loadOnFakeShare } = require('./helpers/fake-share');
 const { trigger, lastStatusText } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-// Characterization of the current azure-file-read behavior (Phase 2.2a).
+// Behavior of azure-file-read on the in-memory fake share.
 // Tests titled "legacy:" pin quirks that a later change must alter deliberately.
 describe('azure-file-read node', function () {
     let service;
     let share;
 
-    function load(nodeConfig, extraNodes = []) {
-        const flow = [
-            { id: 'f1', type: 'tab' },
-            { id: 'cfg', type: 'azure-file-config' },
-            {
-                id: 'n1',
-                z: 'f1',
-                type: 'azure-file-read',
-                config: 'cfg',
-                shareName: 'share',
-                shareNameType: 'str',
-                wires: [['out']],
-                ...nodeConfig,
-            },
-            { id: 'out', z: 'f1', type: 'helper' },
-            ...extraNodes.map((node) => ({ z: 'f1', ...node })),
-        ];
-        return helper.load([fakeConfigNode(service), fileReadNode, catchNode], flow);
-    }
+    const load = (nodeConfig, extraNodes) =>
+        loadOnFakeShare(
+            helper,
+            service,
+            [fileReadNode, catchNode],
+            { type: 'azure-file-read', ...nodeConfig },
+            extraNodes,
+        );
 
     beforeEach(function (done) {
         service = new FakeShareServiceClient();

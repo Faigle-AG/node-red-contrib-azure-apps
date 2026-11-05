@@ -1,63 +1,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const { EDITOR_FILES, loadEditor, savedDefaults } = require('./helpers/editor');
+const safety = require('../src/lib/storage-safety');
+const manifest = require('../package.json');
 
-// Topic colours from the shared palette: File Storage (Soft Tan) and Directory Operations
-// (Warm Amber) for the Azure Files nodes, LLM & AI Models, cloud (Azure Blue) for Foundry.
-const EDITORS = [
-    { file: 'file-read.html', type: 'azure-file-read', color: '#DEB887' },
-    { file: 'file-write.html', type: 'azure-file-write', color: '#DEB887' },
-    { file: 'file-transfer.html', type: 'azure-file-transfer', color: '#DEB887' },
-    { file: 'directory-action.html', type: 'azure-directory-action', color: '#E6B86A' },
-    { file: 'directory-transfer.html', type: 'azure-directory-transfer', color: '#E6B86A' },
-    { file: 'directory-watch.html', type: 'azure-directory-watch', color: '#E6B86A' },
-    { file: 'foundry-llm.html', type: 'azure-foundry-llm', color: '#90CAF9' },
-];
+const editors = new Map(EDITOR_FILES.map((file) => [file, loadEditor(file)]));
 
-// Evaluates the editor's registration scripts against a minimal RED stub and returns
-// the registered definitions by type.
-function loadDefinitions(html) {
-    const registered = new Map();
-    const anything = () =>
-        new Proxy(function () {}, { get: () => anything(), apply: () => anything() });
-    const RED = {
-        nodes: { registerType: (type, definition) => registered.set(type, definition) },
-        validators: anything(),
-        _: (key) => key,
-    };
-    const scripts = [...html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g)];
-    for (const [, source] of scripts) vm.runInNewContext(source, { RED, $: anything() });
-    return registered;
-}
-
-describe('azure editors', function () {
-    for (const editor of EDITORS) {
-        describe(editor.file, function () {
-            const html = fs.readFileSync(path.join(__dirname, '../src', editor.file), 'utf8');
-
-            it(`registers ${editor.type} with its topic colour`, function () {
-                const definition = loadDefinitions(html).get(editor.type);
-                assert.ok(definition, `${editor.type} is registered`);
-                assert.equal(definition.color, editor.color);
-                assert.equal(definition.category, 'azure');
-            });
-
-            it('uses the shared editor.css and .faigle-node-editor wrapper', function () {
-                assert.match(
-                    html,
-                    /href="resources\/@faigle\/node-red-runtime-utils\/editor\.css"/,
-                );
-                assert.match(html, /class="faigle-node-editor"/);
-            });
-        });
-    }
-});
-
-// Every registered palette node and its topic colour from the shared palette. Config editors
-// are not on the palette and get no colour.
+// Every palette node and its topic colour from the shared palette. Config editors are not on the
+// palette and get no colour.
 const PALETTE = {
     'azure-email-read': '#80CBC4', // Email & Notifications (Mint Teal)
     'azure-email-transfer': '#80CBC4',
@@ -76,14 +28,13 @@ const PALETTE = {
 };
 const CONFIG_TYPES = ['azure-auth-config', 'azure-email-config', 'azure-file-config'];
 
-describe('azure palette', function () {
+describe('azure editors: registration and structure', function () {
     // Each manifest entry src/<name>.js has its editor in src/<name>.html.
-    const definitions = new Map();
-    for (const script of Object.values(require('../package.json')['node-red'].nodes)) {
-        const file = path.join(__dirname, '..', script.replace(/\.js$/, '.html'));
-        for (const [type, definition] of loadDefinitions(fs.readFileSync(file, 'utf8')))
-            definitions.set(type, definition);
-    }
+    const definitions = new Map(
+        Object.values(manifest['node-red'].nodes).flatMap((script) => [
+            ...editors.get(path.basename(script).replace(/\.js$/, '.html')).definitions,
+        ]),
+    );
 
     it('registers exactly the palette nodes and the config editors', function () {
         assert.deepEqual(
@@ -92,124 +43,543 @@ describe('azure palette', function () {
         );
     });
 
-    for (const [type, color] of Object.entries(PALETTE)) {
-        it(`registers ${type} in the azure category with ${color}`, function () {
-            const definition = definitions.get(type);
-            assert.ok(definition, `${type} is registered`);
-            assert.equal(definition.category, 'azure');
-            assert.equal(definition.color, color);
-        });
-    }
+    it('puts the palette nodes in the azure category with their topic colour', function () {
+        for (const [type, color] of Object.entries(PALETTE)) {
+            assert.equal(definitions.get(type).category, 'azure', type);
+            assert.equal(definitions.get(type).color, color, type);
+        }
+    });
 
-    for (const type of CONFIG_TYPES) {
-        it(`registers ${type} as a config editor without a colour`, function () {
-            const definition = definitions.get(type);
-            assert.ok(definition, `${type} is registered`);
-            assert.equal(definition.category, 'config');
-            assert.equal(definition.color, undefined);
+    it('registers the config editors without a colour', function () {
+        for (const type of CONFIG_TYPES) {
+            assert.equal(definitions.get(type).category, 'config', type);
+            assert.equal(definitions.get(type).color, undefined, type);
+        }
+    });
+
+    for (const [file, { html }] of editors) {
+        it(`${file}: script, shared editor.css, template and help in order`, function () {
+            const script = html.indexOf('<script type="text/javascript">');
+            const css = html.indexOf('<link');
+            const template = html.indexOf('<script type="text/html"');
+            const help = html.indexOf('<script type="text/markdown"');
+            assert.ok(script >= 0 && script < css && css < template && template < help);
+            assert.match(html, /href="resources\/@faigle\/node-red-runtime-utils\/editor\.css"/);
+            assert.match(html, /class="faigle-node-editor"/);
+            assert.match(html, /<fieldset[^>]*class="[^"]*\bnode-red-fieldset\b[^"]*"/);
+            assert.match(
+                html,
+                /<!-- @formatter:off -->\s*<!-- prettier-ignore -->\s*<script type="text\/markdown"/,
+            );
         });
     }
 });
 
-// Security options of the AI Search, Document Intelligence, Foundry and email editors (SEC-AZAI):
-// saved defaults, their validators, and a form field for each.
-const SECURITY_OPTIONS = {
+// Editor layout (2026-11-05): each dialog keeps its pre-fix fields exactly; every option added by
+// the security fixes sits in one collapsed Advanced section at the bottom, which opens by itself
+// when one of them differs from its default, and the main dialog carries no warning rows.
+// Per option: saved default, a value that differs from it, optionally values its validator
+// accepts and rejects, and `checkbox` for options without an icon label.
+const HOSTS = {
+    value: '',
+    changed: 'a.example.com',
+    valid: [
+        '',
+        'search.contoso.com',
+        'a.example.com, *.b.example.com',
+        'x.example.com;y.example.com',
+    ],
+    invalid: ['https://a.example.com', 'a.example.com/path', '*.', 'a..b', 'host:443'],
+};
+const HOSTS_ONLY = { value: false, changed: true, checkbox: true };
+const MIB = (value) => ({
+    value,
+    changed: '1',
+    valid: ['', 0, '0', '0.5', 16, '100'],
+    invalid: [-1, '-0.1', 'x'],
+});
+const REQUEST_MS = {
+    value: 120000,
+    changed: '0',
+    valid: ['', 0, '0', 1000, '120000'],
+    invalid: [999, '1.5', -1, 'x'],
+};
+const BASE_DIRECTORY = {
+    value: '',
+    changed: 'in',
+    valid: ['', ' in ', 'in/sub', '\\in\\sub'],
+    invalid: ['..', 'a/../b', 'a/./b', 'a?b', 'a:b', 'a*b', 'a\u0001b'],
+};
+const COUNT = (value) => ({
+    value,
+    changed: '0',
+    valid: ['', '0', '7', 64, ' 8 '],
+    invalid: ['-1', '1.5', 'x', '1e3'],
+});
+
+// file: [node type, main dialog fields in order, Advanced options]
+const AI_EMAIL_ADVANCED = {
     'ai-search-index.html': [
         'azure-ai-search-index',
-        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16 },
+        [
+            'name',
+            'config',
+            'endpoint',
+            'endpointType',
+            'indexName',
+            'indexNameType',
+            'operation',
+            'definition',
+            'definitionType',
+            'allowIndexDowntime',
+            'timeoutMs',
+            'enableLogging',
+            'output',
+            'outputType',
+        ],
+        { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(16) },
     ],
     'ai-search-query.html': [
         'azure-ai-search-query',
-        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 100 },
+        [
+            'name',
+            'config',
+            'endpoint',
+            'endpointType',
+            'indexName',
+            'indexNameType',
+            'query',
+            'queryType',
+            'querySyntax',
+            'querySyntaxType',
+            'searchMode',
+            'searchModeType',
+            'searchFields',
+            'searchFieldsType',
+            'select',
+            'selectType',
+            'filter',
+            'filterType',
+            'top',
+            'topType',
+            'skip',
+            'skipType',
+            'count',
+            'countType',
+            'semanticConfiguration',
+            'semanticConfigurationType',
+            'additionalParameters',
+            'additionalParametersType',
+            'timeoutMs',
+            'timeoutMsType',
+            'enableLogging',
+            'enableLoggingType',
+            'outputMode',
+            'outputModeType',
+            'output',
+            'outputType',
+        ],
+        { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(100) },
     ],
     'ai-search-sync.html': [
         'azure-ai-search-sync',
-        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16 },
+        [
+            'name',
+            'config',
+            'endpoint',
+            'endpointType',
+            'indexName',
+            'indexNameType',
+            'documents',
+            'documentsType',
+            'action',
+            'batchSize',
+            'failOnDocumentError',
+            'timeoutMs',
+            'enableLogging',
+            'outputMode',
+            'output',
+            'outputType',
+        ],
+        { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(16) },
     ],
     'document-intelligence.html': [
         'azure-document-intelligence',
+        [
+            'name',
+            'dynamic',
+            'config',
+            'endpoint',
+            'endpointType',
+            'modelId',
+            'modelIdType',
+            'documentData',
+            'documentDataType',
+            'inputType',
+            'outputContentFormat',
+            'pages',
+            'locale',
+            'stringIndexType',
+            'features',
+            'queryFields',
+            'outputOptions',
+            'output',
+            'outputType',
+        ],
         {
-            allowedHosts: '',
-            allowedHostsOnly: false,
-            timeoutMs: 120000,
-            analysisTimeoutMs: 600000,
-            maxPolls: 600,
-            maxResponseSize: 100,
+            allowedHosts: HOSTS,
+            allowedHostsOnly: HOSTS_ONLY,
+            timeoutMs: REQUEST_MS,
+            analysisTimeoutMs: {
+                value: 600000,
+                changed: '0',
+                valid: ['', 0, 1000, 600000],
+                invalid: [999, -1, 'x'],
+            },
+            maxPolls: {
+                value: 600,
+                changed: '0',
+                valid: ['', 0, 1, '600'],
+                invalid: [-1, '1.5', 'x'],
+            },
+            maxResponseSize: MIB(100),
         },
     ],
     'foundry-llm.html': [
         'azure-foundry-llm',
-        { allowedHosts: '', allowedHostsOnly: false, maxResponseSize: 16, userItemsOnly: false },
+        [
+            'name',
+            'config',
+            'endpoint',
+            'endpointType',
+            'model',
+            'modelType',
+            'instructions',
+            'instructionsType',
+            'input',
+            'inputType',
+            'maxOutputTokens',
+            'temperature',
+            'maxRetries',
+            'timeoutMs',
+            'outputMode',
+            'output',
+            'outputType',
+            'includeRawResponse',
+            'enableLogging',
+        ],
+        {
+            allowedHosts: HOSTS,
+            allowedHostsOnly: HOSTS_ONLY,
+            maxResponseSize: MIB(16),
+            userItemsOnly: { value: false, changed: true, checkbox: true },
+        },
     ],
-    'email-config.html': ['azure-email-config', { allowedMailboxes: '' }],
-    'email-read.html': ['azure-email-read', { timeoutMs: 120000, maxResponseSize: 100 }],
-    'email-transfer.html': ['azure-email-transfer', { timeoutMs: 120000, maxResponseSize: 16 }],
-    'email-write.html': ['azure-email-write', { timeoutMs: 120000, maxResponseSize: 16 }],
+    'email-config.html': [
+        'azure-email-config',
+        ['name', 'auth', 'userId', 'userIdType'],
+        { allowedMailboxes: { value: '', changed: 'a@contoso.com' } },
+    ],
+    'email-read.html': [
+        'azure-email-read',
+        [
+            'name',
+            'dynamic',
+            'config',
+            'folderId',
+            'loadFolders',
+            'folderName',
+            'limit',
+            'downloadAttachments',
+            'output',
+            'outputType',
+        ],
+        { timeoutMs: REQUEST_MS, maxResponseSize: MIB(100) },
+    ],
+    'email-transfer.html': [
+        'azure-email-transfer',
+        [
+            'name',
+            'dynamic',
+            'config',
+            'messageId',
+            'messageIdType',
+            'destinationId',
+            'loadFolders',
+            'destinationName',
+        ],
+        { timeoutMs: REQUEST_MS, maxResponseSize: MIB(16) },
+    ],
+    'email-write.html': [
+        'azure-email-write',
+        [
+            'name',
+            'dynamic',
+            'config',
+            'to',
+            'toType',
+            'subject',
+            'subjectType',
+            'body',
+            'bodyType',
+            'attachments',
+            'attachmentsType',
+        ],
+        { timeoutMs: REQUEST_MS, maxResponseSize: MIB(16) },
+    ],
 };
 
-// Values each validator accepts and rejects.
-const SECURITY_VALIDATION = {
-    allowedHosts: [
-        ['', 'search.contoso.com', 'a.example.com, *.b.example.com', 'x.example.com;y.example.com'],
-        ['https://a.example.com', 'a.example.com/path', '*.', 'a..b', 'host:443'],
+const STORAGE_ADVANCED = {
+    'auth-config.html': [
+        'azure-auth-config',
+        ['name', 'authType', 'apiKey', 'accountName', 'accountKey', 'connectionString', 'sasToken'],
+        {
+            credentialType: { value: 'default', changed: 'managedIdentity' },
+            managedIdentityClientId: { value: '', changed: 'id-1' },
+        },
     ],
-    maxResponseSize: [
-        ['', 0, '0', '0.5', 16, '100'],
-        [-1, '-0.1', 'x'],
+    'file-config.html': [
+        'azure-file-config',
+        ['name', 'auth', 'serviceUrl', 'serviceUrlType'],
+        { timeoutMs: COUNT(safety.DEFAULTS.timeoutMs) },
     ],
-    timeoutMs: [
-        ['', 0, '0', 1000, '120000'],
-        [999, '1.5', -1, 'x'],
+    'file-read.html': [
+        'azure-file-read',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'dynamic',
+            'actionRead',
+            'actionExists',
+            'actionStat',
+            'source',
+            'sourceType',
+            'target',
+            'targetType',
+        ],
+        {
+            baseDirectory: BASE_DIRECTORY,
+            maxFileSize: {
+                value: safety.DEFAULTS.maxFileSize,
+                changed: '5',
+                valid: ['', '0', '100', '0.5', 2],
+                invalid: ['-1', 'x', '1e3'],
+            },
+        },
     ],
-    analysisTimeoutMs: [
-        ['', 0, 1000, 600000],
-        [999, -1, 'x'],
+    'file-write.html': [
+        'azure-file-write',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'dynamic',
+            'action',
+            'target',
+            'targetType',
+            'data',
+            'dataType',
+            'createDir',
+        ],
+        { baseDirectory: BASE_DIRECTORY },
     ],
-    maxPolls: [
-        ['', 0, 1, '600'],
-        [-1, '1.5', 'x'],
+    'file-transfer.html': [
+        'azure-file-transfer',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'dynamic',
+            'action',
+            'source',
+            'sourceType',
+            'destination',
+            'destinationType',
+            'createDir',
+        ],
+        { baseDirectory: BASE_DIRECTORY },
+    ],
+    'directory-action.html': [
+        'azure-directory-action',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'dynamic',
+            'action',
+            'source',
+            'sourceType',
+            'recursive',
+            'property',
+            'propertyType',
+        ],
+        {
+            baseDirectory: BASE_DIRECTORY,
+            maxItems: COUNT(safety.DEFAULTS.maxListItems),
+            maxDepth: COUNT(safety.DEFAULTS.maxDepth),
+        },
+    ],
+    'directory-transfer.html': [
+        'azure-directory-transfer',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'dynamic',
+            'action',
+            'source',
+            'sourceType',
+            'destination',
+            'destinationType',
+            'recursive',
+        ],
+        { baseDirectory: BASE_DIRECTORY, maxDepth: COUNT(safety.DEFAULTS.maxDepth) },
+    ],
+    'directory-watch.html': [
+        'azure-directory-watch',
+        [
+            'name',
+            'config',
+            'shareName',
+            'shareNameType',
+            'source',
+            'sourceType',
+            'watchAdd',
+            'watchChange',
+            'watchDelete',
+            'filterFiles',
+            'filterDirs',
+            'ignoredFiles',
+            'ignoredFilesType',
+            'depth',
+            'pollInterval',
+            'awaitWriteFinish',
+            'stabilityThreshold',
+            'ignoreInitial',
+            'target',
+            'targetType',
+        ],
+        { maxItems: COUNT(safety.DEFAULTS.maxWatchItems) },
     ],
 };
 
-describe('azure editors: security options (SEC-AZAI)', function () {
-    for (const [file, [type, options]] of Object.entries(SECURITY_OPTIONS)) {
+// Splits an editor template into the main dialog and the Advanced container.
+function layout(html, prefix) {
+    const start = html.indexOf('data-template-name=');
+    const template = html.slice(start, html.indexOf('</script>', start));
+    const begin = template.indexOf(`<div id="${prefix}advanced" style="display: none">`);
+    assert.notEqual(begin, -1, 'collapsed Advanced container');
+    // The container holds only form rows, so its end is the first </div> closing depth 0.
+    let depth = 0;
+    let end = begin;
+    const tags = /<div\b|<\/div>/g;
+    tags.lastIndex = begin;
+    for (let match; (match = tags.exec(template));) {
+        depth += match[0] === '</div>' ? -1 : 1;
+        if (depth === 0) {
+            end = match.index;
+            break;
+        }
+    }
+    const ids = (text) =>
+        Array.from(text.matchAll(/id="node-(?:config-)?input-([A-Za-z0-9_]+)"/g), (m) => m[1]);
+    const main = template.slice(0, begin) + template.slice(end);
+    return {
+        main,
+        mainFields: ids(main),
+        advancedFields: ids(template.slice(begin, end)),
+        toggle: template.slice(0, begin),
+        after: template.slice(end + '</div>'.length),
+    };
+}
+
+function advancedSuite(table) {
+    for (const [file, [type, mainFields, options]] of Object.entries(table)) {
         describe(type, function () {
-            const html = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-            const definition = loadDefinitions(html).get(type);
-            const prefix = type === 'azure-email-config' ? 'node-config-input' : 'node-input';
+            const editor = editors.get(file);
+            const { html } = editor;
+            const { defaults } = editor.definitions.get(type);
+            const prefix = type.endsWith('-config') ? 'node-config-' : 'node-';
 
-            for (const [name, value] of Object.entries(options)) {
-                it(`${name}: saved default ${JSON.stringify(value)} and a form field`, function () {
-                    assert.equal(definition.defaults[name].value, value);
-                    assert.match(html, new RegExp(`id="${prefix}-${name}"`));
-                });
-
-                if (SECURITY_VALIDATION[name]) {
-                    it(`${name}: validator`, function () {
-                        const [valid, invalid] = SECURITY_VALIDATION[name];
-                        const { validate } = definition.defaults[name];
-                        for (const v of valid) assert.equal(validate(v), true, `accepts ${v}`);
-                        for (const v of invalid) assert.equal(validate(v), false, `rejects ${v}`);
-                    });
+            it('keeps the pre-fix fields in the main dialog and the new options in the collapsed Advanced section', function () {
+                const parts = layout(html, prefix);
+                assert.deepEqual(parts.mainFields, mainFields);
+                assert.deepEqual(parts.advancedFields, Object.keys(options));
+                assert.match(
+                    parts.toggle,
+                    new RegExp(`<a href="#" id="${prefix}advanced-toggle">`),
+                );
+                assert.doesNotMatch(
+                    parts.main,
+                    /Warning|form-tips|Security:|<legend>(Security|Limits)<\/legend>/,
+                    'no warning rows or security fieldsets in the main dialog',
+                );
+                assert.match(parts.after, /^\s*<\/div>\s*$/, 'Advanced is the last section');
+                const help = html.slice(html.indexOf('data-help-name='));
+                assert.equal(
+                    help.match(/^### Advanced$/gm)?.length,
+                    1,
+                    'one Advanced help section',
+                );
+                const advancedHelp = help.slice(help.indexOf('### Advanced'));
+                for (const [name, { checkbox }] of Object.entries(options)) {
+                    if (checkbox) continue;
+                    const label = html.match(
+                        new RegExp(
+                            `for="${prefix}input-${name}"[^>]*>\\s*<i[^>]*></i>\\s*([^<]+?)\\s*</label>`,
+                        ),
+                    )[1];
+                    assert.ok(advancedHelp.includes(`**${label}**`), `${name} help`);
                 }
-            }
+            });
+
+            it('gives the new options their saved defaults and validators', function () {
+                for (const [name, { value, valid = [], invalid = [] }] of Object.entries(options)) {
+                    assert.equal(defaults[name].value, value, `${name} default`);
+                    for (const v of valid)
+                        assert.equal(defaults[name].validate(v), true, `${name} accepts ${v}`);
+                    for (const v of invalid)
+                        assert.equal(defaults[name].validate(v), false, `${name} rejects ${v}`);
+                }
+            });
+
+            it('opens Advanced by itself only when an option differs from its default', function () {
+                // The open state oneditprepare gives the Advanced container (its last toggle()).
+                const advancedOpen = (values) => {
+                    const opened = editor.prepare(type, values).toggle[`#${prefix}advanced`] || [];
+                    assert.ok(opened.length > 0, 'oneditprepare sets the Advanced state');
+                    return opened[opened.length - 1][0];
+                };
+                const saved = savedDefaults(editor.definitions.get(type));
+                const legacy = { ...saved };
+                for (const name of Object.keys(options)) delete legacy[name];
+                assert.equal(advancedOpen(saved), false, 'defaults');
+                assert.equal(advancedOpen(legacy), false, 'node saved before the options');
+                const asText = Object.fromEntries(
+                    Object.entries(options).map(([name, { value }]) => [name, String(value)]),
+                );
+                assert.equal(advancedOpen({ ...saved, ...asText }), false, 'saved as text');
+                for (const [name, { changed }] of Object.entries(options)) {
+                    assert.equal(advancedOpen({ ...saved, [name]: changed }), true, name);
+                }
+            });
         });
     }
+}
+
+describe('azure editors: security options (SEC-AZAI)', function () {
+    advancedSuite(AI_EMAIL_ADVANCED);
 
     it('email-read: Email Count is validated like the runtime (integer 1-1000)', function () {
-        const html = fs.readFileSync(path.join(__dirname, '../src/email-read.html'), 'utf8');
-        const registered = new Map();
-        const RED = {
-            nodes: { registerType: (type, definition) => registered.set(type, definition) },
-            validators: { typedInput: () => () => true, number: () => () => true },
-        };
+        const { validate } = editors.get('email-read.html').definitions.get('azure-email-read')
+            .defaults.limit;
         // No editor form is open, so the validator reads `this.dynamic`.
-        const $ = () => ({ length: 0 });
-        for (const [, source] of html.matchAll(
-            /<script type="text\/javascript">([\s\S]*?)<\/script>/g,
-        ))
-            vm.runInNewContext(source, { RED, $ });
-        const { validate } = registered.get('azure-email-read').defaults.limit;
         for (const v of ['', 1, '1', 10, ' 25 ', 1000, '1000'])
             assert.equal(validate.call({ dynamic: false }, v), true, `accepts ${v}`);
         for (const v of [0, '0', 1001, '2.5', -1, 'x', '1&$filter=x'])
@@ -218,28 +588,35 @@ describe('azure editors: security options (SEC-AZAI)', function () {
     });
 
     it('document-intelligence: the editor defaults equal the runtime fallbacks', function () {
-        const html = fs.readFileSync(
-            path.join(__dirname, '../src/document-intelligence.html'),
-            'utf8',
-        );
-        const { defaults } = loadDefinitions(html).get('azure-document-intelligence');
+        const { defaults } = editors
+            .get('document-intelligence.html')
+            .definitions.get('azure-document-intelligence');
         const { LIMITS } = require('../src/document-intelligence.js');
         for (const [name, value] of Object.entries(LIMITS)) {
             assert.equal(defaults[name].value, value, name);
         }
     });
+});
 
-    it('the editors warn about runtime endpoints and mailboxes', function () {
-        for (const file of [
-            'ai-search-index.html',
-            'ai-search-query.html',
-            'ai-search-sync.html',
-            'document-intelligence.html',
-            'foundry-llm.html',
-            'email-config.html',
-        ]) {
-            const html = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-            assert.match(html, /class="form-tips"[\s\S]*?Security:/, file);
-        }
+describe('azure editors: storage options (SEC-AZST)', function () {
+    advancedSuite(STORAGE_ADVANCED);
+
+    it('the storage editor defaults are the documented runtime defaults', function () {
+        assert.deepEqual(safety.DEFAULTS, {
+            timeoutMs: 300000,
+            maxFileSize: 100,
+            maxWatchItems: 10000,
+            maxListItems: 100000,
+            maxDepth: 64,
+        });
+    });
+
+    it('SEC-AZST-07 auth-config offers exactly the runtime credential types, default first', function () {
+        const { html } = editors.get('auth-config.html');
+        const select = html.slice(html.indexOf('id="node-config-input-credentialType"'));
+        const offered = [
+            ...select.slice(0, select.indexOf('</select>')).matchAll(/value="([^"]+)"/g),
+        ].map((m) => m[1]);
+        assert.deepEqual(offered, require('../src/auth-config.js').CREDENTIAL_TYPES);
     });
 });

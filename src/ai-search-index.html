@@ -44,6 +44,13 @@
                     return Number.isInteger(Number(v)) && Number(v) >= 1000;
                 },
             },
+            output: {
+                value: 'payload',
+                required: true,
+                validate: RED.validators.typedInput('outputType'),
+            },
+            outputType: { value: 'msg' },
+            enableLogging: { value: false },
             allowedHosts: {
                 value: '',
                 validate: function (v) {
@@ -66,13 +73,6 @@
                     return v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0);
                 },
             },
-            output: {
-                value: 'payload',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
-            },
-            outputType: { value: 'msg' },
-            enableLogging: { value: false },
         },
         inputs: 1,
         outputs: 1,
@@ -82,6 +82,34 @@
             return this.name || (this.indexName ? 'Index: ' + this.indexName : 'AI Search - Index');
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = {
+                allowedHosts: '',
+                allowedHostsOnly: false,
+                maxResponseSize: 16,
+            };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-endpoint').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -153,38 +181,6 @@
             </div>
 
             <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
-                </label>
-                <input
-                    type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="search.contoso.com, *.proxy.contoso.com"
-                />
-            </div>
-
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
-
-            <div class="form-tips">
-                <i class="fa fa-exclamation-triangle"></i>
-                <strong>Security:</strong>
-                the endpoint receives the API key or Entra token. An endpoint from msg, flow, global
-                or JSONata is accepted only for
-                <code>*.search.windows.net</code>
-                ,
-                <code>*.search.azure.us</code>
-                ,
-                <code>*.search.azure.cn</code>
-                and the hosts listed above. A literal or env endpoint is not restricted.
-            </div>
-
-            <div class="form-row">
                 <label for="node-input-indexName">
                     <i class="fa fa-database"></i>
                     Index
@@ -237,20 +233,6 @@
                 <input type="number" id="node-input-timeoutMs" min="1000" step="1000" />
             </div>
 
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="16 (0 = no limit)"
-                />
-            </div>
-
             <div class="form-row flex-checkbox-row">
                 <input type="checkbox" id="node-input-enableLogging" />
                 <label for="node-input-enableLogging">Enable request metadata logging</label>
@@ -269,6 +251,52 @@
                 <input type="hidden" id="node-input-outputType" />
             </div>
         </fieldset>
+
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
+            <div class="form-row">
+                <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                    <i class="fa fa-shield"></i>
+                    Allowed Hosts
+                </label>
+                <input
+                    type="text"
+                    id="node-input-allowedHosts"
+                    placeholder="search.contoso.com, *.proxy.contoso.com"
+                />
+            </div>
+
+            <div class="form-row flex-checkbox-row">
+                <input type="checkbox" id="node-input-allowedHostsOnly" />
+                <label for="node-input-allowedHostsOnly">
+                    Only the hosts above (no Azure defaults)
+                </label>
+            </div>
+
+            <div class="form-tips">
+                An Endpoint from msg, flow, global or JSONata must be on an Azure AI Search domain
+                or one of these hosts.
+            </div>
+
+            <div class="form-row">
+                <label for="node-input-maxResponseSize">
+                    <i class="fa fa-download"></i>
+                    Max Response (MiB)
+                </label>
+                <input
+                    type="number"
+                    id="node-input-maxResponseSize"
+                    min="0"
+                    step="1"
+                    placeholder="16 (0 = no limit)"
+                />
+            </div>
+        </div>
     </div>
 </script>
 
@@ -324,14 +352,14 @@ Example for `msg.payload`:
 
 Only applies to **Create or Update**. Azure can require temporary downtime for certain schema changes, including additions to analyzers/tokenizers/token filters/character filters. Leave this disabled unless the intended schema update requires it.
 
-### Security
-
-- **Endpoint from msg**: the endpoint receives the API key or Entra token. An Endpoint typed `msg`, `flow`, `global` or JSONata is accepted only for `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn` and the hosts in **Allowed Hosts** (an exact host or `*.example.com`); otherwise the node fails with `ENDPOINT_NOT_ALLOWED` before requesting a token. **Only the hosts above** drops the Azure defaults. Anyone can create a search service under the Azure suffixes, so pin your own hosts when msg is untrusted. Literal and env endpoints are not restricted.
-- **Index** must be 1-128 lowercase letters, digits or dashes and start with a letter or digit (`INVALID_INDEX_NAME`).
-- **Max Response (MiB)** (default 16, `0` = no limit) caps the response body (`RESPONSE_TOO_LARGE`). The timeout covers the whole request, including reading the body. Redirects are refused (`REDIRECT_NOT_ALLOWED`).
-
 ### Output
 
 Create/update and get operations write the returned index definition to the configured output property. Delete writes operation metadata. `msg.azureSearchIndex` always contains request metadata such as operation, index name, HTTP status, request ID, and ETag when available.
+
+### Advanced
+
+- **Allowed Hosts**, **Only the hosts above**: an Endpoint from `msg`, `flow`, `global` or JSONata receives the API key or Entra token, so it must be on `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn` or a listed host (`search.contoso.com`, or `*.contoso.com` for subdomains); otherwise the node fails with `ENDPOINT_NOT_ALLOWED`. **Only the hosts above** drops the Azure defaults. Anyone can create a service under the Azure domains, so pin your own hosts when msg is untrusted. Literal and env endpoints are not restricted.
+- **Max Response (MiB)**: response size cap, default 16, `0` = no limit (`RESPONSE_TOO_LARGE`). The timeout covers reading the body, and redirects are refused.
+- The index name must be 1-128 lowercase letters, digits or dashes, starting with a letter or digit (`INVALID_INDEX_NAME`).
 </script>
 <!-- @formatter:on -->

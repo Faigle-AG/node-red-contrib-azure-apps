@@ -7,6 +7,7 @@ const helper = require('node-red-node-test-helper');
 const loadModule = require('./helpers/load-module');
 const { FakeShareServiceClient } = require('./helpers/fake-share');
 const { exampleFiles, readExample, loadExample } = require('./helpers/examples');
+const { delay } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 const json = (value, status = 200, headers = {}) =>
@@ -14,7 +15,6 @@ const json = (value, status = 200, headers = {}) =>
         status,
         headers: { 'Content-Type': 'application/json', ...headers },
     });
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const samples = readExample(
     path.join(__dirname, '../examples/ai-search/07 End-to-end create sync query.json'),
 );

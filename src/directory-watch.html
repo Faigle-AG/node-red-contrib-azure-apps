@@ -62,6 +62,30 @@
         },
 
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { maxItems: 10000 };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-shareName').typedInput({
                 default: 'str',
                 types: ['flow', 'global', 'str', 'jsonata', 'env'],
@@ -243,9 +267,13 @@
             <input type="hidden" id="node-input-targetType" />
         </div>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Limits</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-maxItems">
                     <i class="fa fa-list-ol"></i>
@@ -253,7 +281,7 @@
                 </label>
                 <input type="text" id="node-input-maxItems" placeholder="10000 (0 = no limit)" />
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -291,21 +319,19 @@ Azure Files does not expose native filesystem watch events, so this node polls t
   - **base**: file or directory name including extension.
   - **name**: file or directory name without extension.
   - **ext**: extension including the dot.
-  - **stats**: Azure file/directory properties returned by `getProperties()`; `null` for deletes.
+  - **stats**: a copy of the Azure file/directory properties from `getProperties()`, never the SDK response object; `null` for deletes.
 
 The node polls by listing Azure Files directories recursively up to **Depth** and uses Azure properties (ETag, last-modified time, content length and the file's last-write time) to detect file changes. Stability is judged from these properties, not from the file's bytes.
-
-### Limits
-
-- **Max items**: most entries (files and directories at all scanned levels, after the ignore pattern) one poll may track, default `10000`. A poll that lists more fails with `TOO_MANY_ITEMS`, emits no events and is retried with the backoff below. `0` means no limit. Each tracked entry costs one properties request per poll, so a poll of `N` entries makes about `N` requests plus one listing request per directory page; keep watched trees small or the poll interval long.
-- Every listing and properties request has the connection's **Request timeout**, and close aborts the requests in flight.
 
 ### Errors
 
 The node has no input; errors are reported via `node.error` without a triggering message.
 
-- Startup problems (`AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `INVALID_SHARE_NAME`, `INVALID_PATH`, `INVALID_CONFIGURATION`, or an invalid ignore pattern) are reported once and the node does not poll.
-- `TOO_MANY_ITEMS` (more than **Max items** entries) and `TIMEOUT` (a request took longer than the connection's request timeout) fail the poll like any other poll error.
+- Startup problems (`AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `INVALID_PATH`, or an invalid ignore pattern) are reported once and the node does not poll.
 - A failed poll, stability re-check or output write is reported once per outage; further failures are not reported again until a poll succeeds completely, including its output writes. While polls keep failing, the next poll and any due stability re-checks wait: the delay doubles from the poll interval up to 60 s, never shorter than the poll interval (within the timer range noted above). A failed re-check also delays the start of the next poll and of other re-checks by the current retry delay (one poll interval unless polls are failing); a scan that is already running is not interrupted. The status shows the latest error; a file event delivered meanwhile replaces it with the usual success status, and a poll that succeeds completely restores `Listening...`.
+
+### Advanced
+
+- **Max items**: most entries (files and directories at all scanned levels, after the ignore pattern) one poll may track, default `10000`, `0` = no limit. A poll with more fails with `TOO_MANY_ITEMS`, emits nothing and is retried with the backoff above. Each tracked entry costs one properties request per poll, so keep watched trees small or the poll interval long.
 </script>
 <!-- @formatter:on -->

@@ -88,6 +88,30 @@
             );
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { baseDirectory: '' };
+            const $advanced = $('#node-advanced');
+            const $advancedToggle = $('#node-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             $('#node-input-shareName').typedInput({
                 default: 'str',
                 types: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -209,9 +233,13 @@
             </div>
         </fieldset>
 
-        <fieldset class="node-red-fieldset">
-            <legend>Security</legend>
-
+        <div class="form-row">
+            <a href="#" id="node-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-advanced" style="display: none">
             <div class="form-row">
                 <label for="node-input-baseDirectory">
                     <i class="fa fa-folder-o"></i>
@@ -220,14 +248,10 @@
                 <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
             </div>
 
-            <div class="form-row form-help-row">
-                <label></label>
-                <div class="form-help">
-                    Warning: with Load from msg.file or a msg-typed path, the message can overwrite
-                    or append to any file in the share. Set a base directory to confine it.
-                </div>
+            <div class="form-tips">
+                Base directory confines paths from msg; empty allows the whole share.
             </div>
-        </fieldset>
+        </div>
     </div>
 </script>
 
@@ -245,12 +269,6 @@ Writes or appends data to a file in an Azure Storage file share.
 - **Destination Path**: file path inside the share.
 - **Data**: Buffer, ArrayBuffer, typed array, string, primitive, or object. Objects are JSON-stringified.
 - **Create target directory**: creates missing parent directories before writing.
-
-### Security
-
-- **Base directory**: optional share path. When set, the target path must lie below it (compared exactly, case-sensitive); other paths fail with `PATH_OUTSIDE_BASE` before any request. Empty means the whole share.
-
-**Warning:** with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses what is written: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 
 ### Dynamic input
 
@@ -271,9 +289,13 @@ The node preserves the input message and merges Azure file path metadata into `m
 
 Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available; nothing is sent on the output.
 
-- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING` (dynamic mode without `msg.file`), `INVALID_ACTION`, `TARGET_PATH_MISSING`, `INVALID_PATH` (`.` or `..` segments, or one of `" \ : | < > * ?` or a control character), `INVALID_SHARE_NAME` (anything but letters, digits and hyphens), `PATH_OUTSIDE_BASE`: invalid configuration or request.
-- `TIMEOUT`: a request took longer than the connection's request timeout.
+- `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING` (dynamic mode without `msg.file`), `INVALID_ACTION`, `TARGET_PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
 - `DATA_MISSING`: `msg.file.data` is undefined in dynamic mode, or the configured `msg` data path has a missing parent.
 - Azure SDK codes such as `ParentNotFound` when the folder is missing and directory creation is off.
+
+### Advanced
+
+- **Base directory**: optional share path. The target path must lie below it (compared exactly, case-sensitive), else `PATH_OUTSIDE_BASE` before any request. Empty allows the whole share.
+- **Warning**: with **Load from msg.file**, or a share name or path typed from `msg` (or JSONata over message data), the message chooses which file is overwritten or appended to: any file in the share, or in any share the credential reaches. Set a base directory, type the share name as `str`/`env`, and use a SAS token scoped to one share with only the permissions the flow needs.
 </script>
 <!-- @formatter:on -->

@@ -107,6 +107,48 @@ function rejectUserInfo(url, label) {
     }
 }
 
+// The base URL of an Azure AI Search service: https, without user info, path, query or hash.
+function searchEndpoint(value) {
+    if (typeof value !== 'string' || !value.trim()) {
+        throw new Error('Azure AI Search endpoint is missing');
+    }
+
+    let endpoint;
+    try {
+        endpoint = new URL(value.trim());
+    } catch {
+        throw new Error('Azure AI Search endpoint must be a valid HTTPS URL');
+    }
+
+    if (endpoint.protocol !== 'https:') {
+        throw new Error('Azure AI Search endpoint must use HTTPS');
+    }
+    rejectUserInfo(endpoint, 'Azure AI Search endpoint');
+
+    endpoint.search = '';
+    endpoint.hash = '';
+    endpoint.pathname = '/';
+    return endpoint.toString().replace(/\/+$/, '');
+}
+
+// The error for a failed AI Search response: the service's message or code, else
+// "<what> failed with HTTP <status>".
+function searchHttpError(response, body, name, what) {
+    const serviceError = body && body.error;
+    const message =
+        (serviceError && (serviceError.message || serviceError.code)) ||
+        (body && body.message) ||
+        `${what} failed with HTTP ${response.status}`;
+
+    const err = new Error(message);
+    err.name = name;
+    err.statusCode = response.status;
+    err.code = serviceError && serviceError.code;
+    err.details = body;
+    err.requestId = response.headers.get('x-ms-request-id');
+    return err;
+}
+
 // Azure AI Search index and alias names: lowercase letters, digits and dashes, starting with a
 // letter or digit, at most 128 characters. Anything else (dots, slashes, quotes, `?`, `#`) is
 // rejected before a request is built, so a name can never leave its URL segment.
@@ -421,6 +463,25 @@ function checkMailbox(configNode, userId) {
     }
 }
 
+// The static mailbox of a deployed email configuration for the editor's folder routes, or the
+// message the route answers with 400.
+function folderMailbox(configNode) {
+    if (!configNode) return { error: 'A deployed Azure Email Config is required' };
+    if ((configNode.userIdType || 'str') !== 'str') {
+        return { error: 'Folder loading requires a static User ID / Email in Azure Email Config' };
+    }
+    const userId = String(configNode.userId || '').trim();
+    if (!userId || userId === '.' || userId === '..') {
+        return { error: 'User ID / Email is required in Azure Email Config' };
+    }
+    try {
+        checkMailbox(configNode, userId);
+    } catch (err) {
+        return { error: err.message };
+    }
+    return { userId };
+}
+
 // Limits of the editor's folder discovery (the /email-*/folders admin routes, SEC-AZAI-07).
 const FOLDER_LIMITS = {
     maxRequests: 500,
@@ -509,29 +570,39 @@ async function listGraphCollection(fetchImpl, url, token, budget) {
     return items;
 }
 
+// A capped response body as JSON: {} when empty, { message: text } when it is not JSON.
+async function readJsonBody(response, options) {
+    const text = await readBody(response, options);
+    if (!text) return {};
+
+    try {
+        return JSON.parse(text);
+    } catch {
+        return { message: text };
+    }
+}
+
 module.exports = {
-    MIB,
     GRAPH_ORIGIN,
-    SERVICE_HOST_SUFFIXES,
     createError,
     isRuntimeSource,
-    parseHostList,
     checkEndpointHost,
     rejectUserInfo,
+    searchEndpoint,
+    searchHttpError,
     toIndexName,
     rejectDotSegment,
     toMaxBytes,
     toLimit,
     deadline,
-    untilAborted,
     readBody,
+    readJsonBody,
     normalizeFetchError,
     requireOrigin,
     retryAfterMs,
     boundedFetch,
-    parseMailboxList,
     checkMailbox,
-    FOLDER_LIMITS,
+    folderMailbox,
     folderBudget,
     listGraphCollection,
 };

@@ -1,34 +1,21 @@
 const assert = require('assert/strict');
 const helper = require('node-red-node-test-helper');
 const directoryActionNode = require('../src/directory-action.js');
-const { FakeShareServiceClient, fakeConfigNode } = require('./helpers/fake-share');
+const { FakeShareServiceClient, loadOnFakeShare } = require('./helpers/fake-share');
 const { trigger, lastStatusText } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-// Characterization of the current azure-directory-action behavior (Phase 2.2a).
+// Behavior of azure-directory-action on the in-memory fake share.
 describe('azure-directory-action node', function () {
     let service;
     let share;
 
-    function load(nodeConfig) {
-        const flow = [
-            { id: 'f1', type: 'tab' },
-            { id: 'cfg', type: 'azure-file-config' },
-            {
-                id: 'n1',
-                z: 'f1',
-                type: 'azure-directory-action',
-                config: 'cfg',
-                shareName: 'share',
-                shareNameType: 'str',
-                wires: [['out']],
-                ...nodeConfig,
-            },
-            { id: 'out', z: 'f1', type: 'helper' },
-        ];
-        return helper.load([fakeConfigNode(service), directoryActionNode], flow);
-    }
+    const load = (nodeConfig) =>
+        loadOnFakeShare(helper, service, [directoryActionNode], {
+            type: 'azure-directory-action',
+            ...nodeConfig,
+        });
 
     beforeEach(function (done) {
         service = new FakeShareServiceClient();

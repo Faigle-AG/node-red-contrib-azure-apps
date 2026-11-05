@@ -1,7 +1,7 @@
 'use strict';
 
-// Shared input and request hardening for the Azure Files storage nodes (SEC-AZST-*). Pure
-// helpers: no SDK, filesystem, process or network access, and no require.
+// Shared input and request hardening and share-client helpers for the Azure Files storage nodes
+// (SEC-AZST-*). Pure helpers: no SDK, filesystem, process or network access, and no require.
 
 const MIB = 1024 * 1024;
 
@@ -258,12 +258,181 @@ function pagedListing(timeoutMs, closeSignal, open) {
     };
 }
 
+// Largest range a copy or append moves in one request.
+const MAX_RANGE_SIZE = 4 * MIB;
+
+// A share-relative path: trimmed, '\' read as '/', empty segments dropped. Dot segments and names
+// Azure Files does not allow fail with INVALID_PATH; this also keeps '?' out of a rename
+// destination, where the SDK would read it as the start of a query string (SEC-AZST-03). An empty
+// path fails with `missingCode` when one is given; `nullAsEmpty` reads undefined and null as ''.
+function normalizePath(value, label, { missingCode, nullAsEmpty = false } = {}) {
+    if (nullAsEmpty && (value === undefined || value === null)) value = '';
+    if (typeof value !== 'string') {
+        throw createError(`${label} must resolve to a string`, 'INVALID_PATH');
+    }
+    const normalized = value
+        .trim()
+        .replace(/\\/g, '/')
+        .split('/')
+        .filter((part) => part !== '')
+        .join('/');
+    if (!normalized && missingCode) throw createError(`${label} is missing`, missingCode);
+    if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
+        throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
+    }
+    assertValidNames(normalized, label);
+    return normalized;
+}
+
+function splitFilePath(filePath) {
+    const segments = filePath.split('/');
+    return {
+        directoryPath: segments.slice(0, -1).join('/'),
+        fileName: segments[segments.length - 1],
+    };
+}
+
+function getDirectoryClient(shareClient, directoryPath) {
+    let client = shareClient.rootDirectoryClient;
+    if (!directoryPath) return client;
+    for (const segment of directoryPath.split('/')) client = client.getDirectoryClient(segment);
+    return client;
+}
+
+function getFileClient(shareClient, filePath) {
+    const { directoryPath, fileName } = splitFilePath(filePath);
+    return getDirectoryClient(shareClient, directoryPath).getFileClient(fileName);
+}
+
+// A storage action's progress after close: the action stops at the next boundary between
+// independent steps. Once storage has changed, or may have changed (`changed`: a confirmed change,
+// or a mutating call that failed with unknown effects), whatever ends the action after close is
+// reported: the stop (NODE_CLOSING) or the storage call's own error. Before that, it completes
+// quietly.
+function createProgress(label, isClosing) {
+    const progress = {
+        changed: false,
+        boundary() {
+            if (isClosing()) {
+                throw createError(
+                    `${label} stopped on close before it completed; changes already made were kept`,
+                    'NODE_CLOSING',
+                );
+            }
+        },
+        // Runs one mutating SDK call. A call that fails may still have changed storage, so its
+        // failure counts as a change.
+        async mutate(call) {
+            try {
+                return await call();
+            } catch (err) {
+                progress.changed = true;
+                throw err;
+            }
+        },
+    };
+    return progress;
+}
+
+// Creates each missing level of directoryPath. After close it stops between levels; `changed`
+// records a level it actually created.
+async function ensureDirectory(shareClient, directoryPath, progress, request) {
+    let client = shareClient.rootDirectoryClient;
+    if (!directoryPath) return client;
+    const segments = directoryPath.split('/');
+    for (let index = 0; index < segments.length; index += 1) {
+        if (index > 0) progress.boundary();
+        client = client.getDirectoryClient(segments[index]);
+        const level = client;
+        const response = await progress.mutate(() =>
+            request((signal) => level.createIfNotExists({ abortSignal: signal })),
+        );
+        if (response.succeeded) progress.changed = true;
+    }
+    return client;
+}
+
+// A listing page's items as the SDK's own item listing gives them: files, then directories.
+function pageItems(page) {
+    return [
+        ...page.segment.fileItems.map((item) => ({ kind: 'file', ...item })),
+        ...page.segment.directoryItems.map((item) => ({ kind: 'directory', ...item })),
+    ];
+}
+
+// Lists a directory for a multi-step action page by page. After close it stops before the next
+// item and before requesting another page; a page without a continuation token ends the listing.
+// Each page request runs with the request deadline (SEC-AZST-08); close does not abort it.
+async function* listForAction(directoryClient, progress, timeoutMs) {
+    const pages = pagedListing(timeoutMs, null, (abortSignal) =>
+        directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
+    );
+    try {
+        for (;;) {
+            const { value: page } = await pages.next();
+            for (const item of pageItems(page)) {
+                progress.boundary();
+                yield item;
+            }
+            if (!page.continuationToken) return;
+            progress.boundary();
+        }
+    } finally {
+        pages.release();
+    }
+}
+
+function fileHttpHeadersFromProperties(properties) {
+    const headers = {};
+    const mapping = {
+        fileContentType: properties.contentType || properties.fileContentType,
+        fileContentEncoding: properties.contentEncoding || properties.fileContentEncoding,
+        fileContentLanguage: properties.contentLanguage || properties.fileContentLanguage,
+        fileCacheControl: properties.cacheControl || properties.fileCacheControl,
+        fileContentDisposition: properties.contentDisposition || properties.fileContentDisposition,
+    };
+    for (const [key, value] of Object.entries(mapping)) {
+        if (value !== undefined && value !== null && value !== '') headers[key] = value;
+    }
+    return headers;
+}
+
+// Once the destination file is created, close does not stop its range copies part-way (other
+// failures still can). Every call runs with the request deadline (SEC-AZST-08).
+async function copyFile(sourceFileClient, destinationFileClient, progress, request) {
+    const properties = await request((signal) =>
+        sourceFileClient.getProperties({ abortSignal: signal }),
+    );
+    progress.boundary();
+    const size = Number(properties.contentLength || 0);
+    const createOptions = {};
+    const headers = fileHttpHeadersFromProperties(properties);
+
+    if (Object.keys(headers).length > 0) createOptions.fileHttpHeaders = headers;
+    if (properties.metadata) createOptions.metadata = properties.metadata;
+
+    await progress.mutate(() =>
+        request((signal) =>
+            destinationFileClient.create(size, { ...createOptions, abortSignal: signal }),
+        ),
+    );
+    progress.changed = true;
+
+    for (let offset = 0; offset < size; offset += MAX_RANGE_SIZE) {
+        const count = Math.min(MAX_RANGE_SIZE, size - offset);
+        const buffer = await request((signal) =>
+            sourceFileClient.downloadToBuffer(offset, count, { abortSignal: signal }),
+        );
+        await request((signal) =>
+            destinationFileClient.uploadRange(buffer, offset, count, { abortSignal: signal }),
+        );
+    }
+}
+
 module.exports = {
-    MIB,
+    MAX_RANGE_SIZE,
     DEFAULTS,
-    STAT_FIELDS,
     pickStats,
-    hasInvalidNameCharacter,
     assertValidNames,
     validateShareName,
     normalizeBaseDirectory,
@@ -273,4 +442,14 @@ module.exports = {
     requestTimeoutMs,
     withDeadline,
     pagedListing,
+    createError,
+    normalizePath,
+    splitFilePath,
+    getDirectoryClient,
+    getFileClient,
+    createProgress,
+    ensureDirectory,
+    pageItems,
+    listForAction,
+    copyFile,
 };

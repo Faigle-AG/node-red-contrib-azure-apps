@@ -9,8 +9,8 @@ const ENDPOINT = 'https://foundry.example.test';
 const API_KEY = 'test-api-key';
 const TOKEN = 'test-entra-token';
 
-// Characterization of azure-foundry-llm (Phase 2.3). The real OpenAI SDK builds the request;
-// globalThis.fetch is replaced, so nothing leaves the process and no credentials are used.
+// The real OpenAI SDK builds the request; globalThis.fetch is replaced, so nothing leaves the
+// process and no credentials are used.
 describe('azure-foundry-llm node', function () {
     let originalFetch;
     let requests;

@@ -1,34 +1,21 @@
 const assert = require('assert/strict');
 const helper = require('node-red-node-test-helper');
 const fileWriteNode = require('../src/file-write.js');
-const { FakeShareServiceClient, fakeConfigNode } = require('./helpers/fake-share');
+const { FakeShareServiceClient, loadOnFakeShare } = require('./helpers/fake-share');
 const { trigger, lastStatusText } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-// Characterization of the current azure-file-write behavior (Phase 2.2a).
+// Behavior of azure-file-write on the in-memory fake share.
 describe('azure-file-write node', function () {
     let service;
     let share;
 
-    function load(nodeConfig) {
-        const flow = [
-            { id: 'f1', type: 'tab' },
-            { id: 'cfg', type: 'azure-file-config' },
-            {
-                id: 'n1',
-                z: 'f1',
-                type: 'azure-file-write',
-                config: 'cfg',
-                shareName: 'share',
-                shareNameType: 'str',
-                wires: [['out']],
-                ...nodeConfig,
-            },
-            { id: 'out', z: 'f1', type: 'helper' },
-        ];
-        return helper.load([fakeConfigNode(service), fileWriteNode], flow);
-    }
+    const load = (nodeConfig) =>
+        loadOnFakeShare(helper, service, [fileWriteNode], {
+            type: 'azure-file-write',
+            ...nodeConfig,
+        });
 
     beforeEach(function (done) {
         service = new FakeShareServiceClient();

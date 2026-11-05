@@ -7,13 +7,14 @@ const { collect, delay } = require('./helpers/harness');
 helper.init(require.resolve('node-red'));
 
 const POLL_MS = 250;
+const AWAIT = { awaitWriteFinish: true };
 
-// Characterization of the current azure-directory-watch behavior (Phase 2.2a).
 describe('azure-directory-watch node', function () {
     this.timeout(5000);
 
     let service;
     let share;
+    let restoreTimers = null;
 
     function load(nodeConfig) {
         const flow = [
@@ -37,11 +38,23 @@ describe('azure-directory-watch node', function () {
         return helper.load([fakeConfigNode(service), directoryWatchNode], flow);
     }
 
-    function errorLogs(nodeId) {
+    // A watcher that waits for stable files and skips the initial content; its first scan is done.
+    async function loadAwaitNew(nodeConfig) {
+        await load({
+            ...AWAIT,
+            ignoreInitial: true,
+            pollInterval: '1000',
+            stabilityThreshold: '200',
+            ...nodeConfig,
+        });
+        await delay(100);
+    }
+
+    function errorLogs() {
         return helper
             .log()
             .args.map((args) => args[0])
-            .filter((entry) => entry.id === nodeId && entry.level === helper.log().ERROR);
+            .filter((entry) => entry.id === 'n1' && entry.level === helper.log().ERROR);
     }
 
     // Counts sends, statuses and errors a node reports from now on.
@@ -50,14 +63,22 @@ describe('azure-directory-watch node', function () {
         node.on('call:send', () => (counts.sends += 1));
         node.on('call:status', () => (counts.statuses += 1));
         node.on('call:error', () => (counts.errors += 1));
-        return { snapshot: () => ({ ...counts }) };
+        return counts;
     }
 
     // Lets already-scheduled spy notifications (process.nextTick) arrive.
     const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const waitUntil = (time) => delay(Math.max(0, time - Date.now()));
+    const actions = (events) => events.map((msg) => msg.file.action);
+    const listCalls = () =>
+        share.calls.filter((call) => call.method === 'listFilesAndDirectories').length;
+    const propertyCalls = (filePath) =>
+        share.calls.filter((call) => call.method === 'getProperties' && call.path === filePath);
 
-    function listCalls() {
-        return share.calls.filter((call) => call.method === 'listFilesAndDirectories').length;
+    function failPolls(count) {
+        for (let i = 0; i < count; i++) {
+            share.failOnce('listFilesAndDirectories', 'watch', restError(503, 'ServerBusy'));
+        }
     }
 
     // Resolves with the first event for `filePath` and the time it arrived.
@@ -80,12 +101,6 @@ describe('azure-directory-watch node', function () {
         return events;
     }
 
-    function propertyCalls(filePath) {
-        return share.calls.filter(
-            (call) => call.method === 'getProperties' && call.path === filePath,
-        );
-    }
-
     // Resolves with the time of the first properties request for `filePath`.
     async function firstObservation(filePath) {
         for (let i = 0; i < 300 && propertyCalls(filePath).length === 0; i++) await delay(5);
@@ -93,58 +108,44 @@ describe('azure-directory-watch node', function () {
         return propertyCalls(filePath)[0].at;
     }
 
-    // Runs this module's own timers after 1 ms and records the delays it asked for, so long
-    // backoff sequences can be checked without waiting for them. Test-only.
-    function compressWatchTimers() {
+    // Wraps the watcher's output write; `wrap(write, file)` decides when and whether it runs.
+    function interceptOutput(wrap) {
+        const node = helper.getNode('n1');
+        const write = node.setTypedProperty;
+        node.setTypedProperty = (...args) => wrap(() => write.apply(node, args), args[3]);
+        return node;
+    }
+
+    // Routes this module's own setTimeout calls through `handle`; afterEach restores. Test-only.
+    function patchWatchTimers(handle) {
         const original = global.setTimeout;
-        const requested = [];
         global.setTimeout = function (callback, ms, ...args) {
             const caller = new Error().stack.split('\n')[2] || '';
             if (!caller.includes('directory-watch.js')) return original(callback, ms, ...args);
-            requested.push(ms);
-            return original(callback, 1, ...args);
+            return handle(original, callback, ms, ...args);
         };
-        return { requested, restore: () => (global.setTimeout = original) };
+        restoreTimers = () => (global.setTimeout = original);
     }
 
-    // Records the timers this module asks for (without changing them). Test-only.
-    function recordWatchTimers() {
-        const original = global.setTimeout;
+    // Runs this module's timers after 1 ms and returns the delays it asked for, so long backoff
+    // sequences can be checked without waiting for them.
+    function compressWatchTimers() {
         const requested = [];
-        global.setTimeout = function (callback, ms, ...args) {
-            const caller = new Error().stack.split('\n')[2] || '';
-            if (caller.includes('directory-watch.js')) requested.push({ ms, at: Date.now() });
-            return original(callback, ms, ...args);
-        };
-        return { requested, restore: () => (global.setTimeout = original) };
+        patchWatchTimers((setTimer, callback, ms, ...args) => {
+            requested.push(ms);
+            return setTimer(callback, 1, ...args);
+        });
+        return requested;
     }
 
-    // Holds this module's timers of at least `minMs` instead of running them; fire() runs one
-    // with the clock moved forward by the delays fired so far. Test-only.
-    function holdLongWatchTimers(minMs) {
-        const original = global.setTimeout;
-        const held = [];
-        let elapsed = 0;
-        global.setTimeout = function (callback, ms, ...args) {
-            const caller = new Error().stack.split('\n')[2] || '';
-            if (!caller.includes('directory-watch.js') || ms < minMs) {
-                return original(callback, ms, ...args);
-            }
-            const handle = original(() => {}, 0);
-            held.push({ ms, callback });
-            return handle;
-        };
-        function fire(timer) {
-            const now = Date.now;
-            elapsed += timer.ms;
-            Date.now = () => now() + elapsed;
-            try {
-                timer.callback();
-            } finally {
-                Date.now = now;
-            }
-        }
-        return { held, fire, restore: () => (global.setTimeout = original) };
+    // Records the timers this module asks for, without changing them.
+    function recordWatchTimers() {
+        const requested = [];
+        patchWatchTimers((setTimer, callback, ms, ...args) => {
+            requested.push({ ms, at: Date.now() });
+            return setTimer(callback, ms, ...args);
+        });
+        return requested;
     }
 
     beforeEach(function (done) {
@@ -157,12 +158,15 @@ describe('azure-directory-watch node', function () {
     });
 
     afterEach(function (done) {
+        if (restoreTimers) restoreTimers();
+        restoreTimers = null;
         helper.unload();
         helper.stopServer(done);
     });
 
-    it('emits add for existing files on the initial scan, skipping directories by default', async function () {
-        await load({});
+    it('emits add for existing files on the initial scan, skipping directories and ignored names', async function () {
+        share.addFile('watch/skip.tmp', 't');
+        await load({ ignoredFiles: '\\.tmp$' });
 
         const messages = await collect(helper, 'out', 150);
 
@@ -213,17 +217,29 @@ describe('azure-directory-watch node', function () {
         assert.equal(deleted[0].file.stats, null);
     });
 
-    it('ignores names matching ignoredFiles', async function () {
-        share.addFile('watch/skip.tmp', 't');
-        await load({ ignoredFiles: '\\.tmp$' });
+    for (const [title, nodeConfig, check] of [
+        [
+            'a missing share name with its code',
+            { shareName: '' },
+            (err) => assert.equal(err.code, 'SHARE_NAME_MISSING'),
+        ],
+        [
+            'an invalid ignoredFiles regex',
+            { ignoredFiles: '(' },
+            (err) => assert.ok(err instanceof SyntaxError),
+        ],
+    ]) {
+        it(`reports ${title} once at startup and does not poll`, async function () {
+            await load(nodeConfig);
+            await delay(POLL_MS * 2);
 
-        const messages = await collect(helper, 'out', 150);
-
-        assert.deepEqual(
-            messages.map((msg) => msg.file.path),
-            ['watch/a.txt'],
-        );
-    });
+            assert.ok(helper.getNode('n1'));
+            const errors = errorLogs();
+            assert.equal(errors.length, 1);
+            check(errors[0].msg);
+            assert.deepEqual(share.calls, []);
+        });
+    }
 
     it('stops polling after close', async function () {
         await load({});
@@ -236,101 +252,79 @@ describe('azure-directory-watch node', function () {
         assert.equal(share.calls.length, callsAtClose);
     });
 
-    it('reports startup configuration errors through node.error with a code', async function () {
-        await load({ shareName: '' });
-        await delay(50);
-
-        const errors = errorLogs('n1');
-        assert.equal(errors.length, 1);
-        assert.equal(errors[0].msg.code, 'SHARE_NAME_MISSING');
-    });
-
-    it('reports an invalid ignoredFiles regex once at startup and does not poll', async function () {
-        await load({ ignoredFiles: '(' });
-        await delay(POLL_MS * 2);
-
-        assert.ok(helper.getNode('n1'));
-        const errors = errorLogs('n1');
-        assert.equal(errors.length, 1);
-        assert.ok(errors[0].msg instanceof SyntaxError);
-        assert.deepEqual(share.calls, []);
-    });
-
-    it('does not send, set status or poll again after close while a scan is in flight', async function () {
-        await load({});
-        await delay(100);
+    const holdInitialScan = async () => {
         const gate = share.gateOnce('listFilesAndDirectories', 'watch');
-        share.addFile('watch/new.txt', 'n');
-        await gate.reached;
-        const counts = track(helper.getNode('n1'));
-
-        await helper.unload();
-        await settle();
-        const atClose = counts.snapshot();
-        const listsAtClose = listCalls();
-        gate.release();
-        await delay(POLL_MS * 2);
-
-        assert.deepEqual(counts.snapshot(), atClose);
-        assert.equal(listCalls(), listsAtClose);
-    });
-
-    it('does not send after close while the output write is in flight', async function () {
-        await load({ ignoreInitial: true });
-        const node = helper.getNode('n1');
-        const writeOutput = node.setTypedProperty;
-        let release;
-        let writeStarted = false;
-        const gate = new Promise((resolve) => (release = resolve));
-        node.setTypedProperty = async (...args) => {
-            writeStarted = true;
-            await gate;
-            return writeOutput.apply(node, args);
-        };
-        share.addFile('watch/new.txt', 'n');
-        for (let i = 0; i < 100 && !writeStarted; i++) await delay(10);
-        assert.equal(writeStarted, true);
-        const counts = track(node);
-
-        await helper.unload();
-        await settle();
-        const atClose = counts.snapshot();
-        release();
-        await delay(100);
-
-        assert.deepEqual(counts.snapshot(), atClose);
-    });
-
-    it('starts no new SDK requests after close when a gated listing resumes', async function () {
         await load({});
-        await delay(100);
-        const gate = share.gateOnce('listFilesAndDirectories', 'watch');
-        share.addFile('watch/n1.txt', '1');
-        share.addFile('watch/n2.txt', '2');
-        share.addFile('watch/n3.txt', '3');
-        await gate.reached;
+        return gate;
+    };
+    // Each case holds one request, closes the watcher, then lets the request finish.
+    for (const [title, hold, outcome] of [
+        ['the initial scan is held', holdInitialScan],
+        [
+            'the initial scan is held and then fails',
+            holdInitialScan,
+            restError(500, 'InternalError'),
+        ],
+        [
+            'a later scan of new files is held',
+            async () => {
+                await load({});
+                await delay(100);
+                const gate = share.gateOnce('listFilesAndDirectories', 'watch');
+                share.addFile('watch/n1.txt', '1');
+                share.addFile('watch/n2.txt', '2');
+                share.addFile('watch/n3.txt', '3');
+                return gate;
+            },
+        ],
+        [
+            'an item lookup of a paged listing is held and then fails with 404',
+            async () => {
+                share.pageSize = 1;
+                const gate = share.gateOnce('getProperties', 'watch/a.txt');
+                await load({});
+                return gate;
+            },
+            restError(404, 'ResourceNotFound'),
+        ],
+        [
+            'a sub-directory listing of a paged recursive scan is held',
+            async () => {
+                share.pageSize = 1;
+                share.addFile('watch/z.txt', 'z');
+                const gate = share.gateOnce('listFilesAndDirectories', 'watch/dir');
+                await load({ depth: 1 });
+                return gate;
+            },
+        ],
+    ]) {
+        it(`stays silent and requests nothing after close while ${title}`, async function () {
+            const gate = await hold();
+            await gate.reached;
+            const counts = track(helper.getNode('n1'));
 
-        await helper.unload();
-        await settle();
-        const callsAtClose = share.calls.length;
-        gate.release();
-        await delay(POLL_MS * 2);
+            await helper.unload();
+            await settle();
+            const atClose = { ...counts };
+            const callsAtClose = share.calls.length;
+            gate.release(outcome);
+            await delay(POLL_MS * 2);
 
-        assert.deepEqual(share.calls.slice(callsAtClose), []);
-    });
+            assert.deepEqual(counts, atClose);
+            assert.deepEqual(share.calls.slice(callsAtClose), []);
+        });
+    }
 
-    it('starts no new output writes after close when one write was in flight', async function () {
+    it('sends nothing and starts no new output writes after close when one write was in flight', async function () {
         await load({ ignoreInitial: true });
-        const node = helper.getNode('n1');
-        const writeOutput = node.setTypedProperty;
         let release;
         let writes = 0;
         const gate = new Promise((resolve) => (release = resolve));
-        node.setTypedProperty = async (...args) => {
+        const node = interceptOutput(async (write) => {
             writes += 1;
             if (writes === 1) await gate;
-            return writeOutput.apply(node, args);
-        };
+            return write();
+        });
         share.addFile('watch/n1.txt', '1');
         share.addFile('watch/n2.txt', '2');
         share.addFile('watch/n3.txt', '3');
@@ -339,99 +333,44 @@ describe('azure-directory-watch node', function () {
 
         await helper.unload();
         await settle();
-        const atClose = counts.snapshot();
+        const atClose = { ...counts };
         release();
         await delay(100);
 
         assert.equal(writes, 1, 'only the write already in flight at close');
-        assert.deepEqual(counts.snapshot(), atClose);
+        assert.deepEqual(counts, atClose);
     });
 
-    it('fetches no further listing page after close when an item lookup fails with 404', async function () {
-        share.pageSize = 1;
-        const gate = share.gateOnce('getProperties', 'watch/a.txt');
-        await load({});
-        await gate.reached;
+    it('creates no stability timers after close when a directory send resumes', async function () {
+        share.addFile('watch/z2.txt', 'z');
+        await load({ ...AWAIT, filterDirs: true });
+        let release;
+        let gated = false;
+        const gate = new Promise((resolve) => (release = resolve));
+        interceptOutput(async (write, file) => {
+            if (!gated && file && file.filetype === 'directory') {
+                gated = true;
+                await gate;
+            }
+            return write();
+        });
+        for (let i = 0; i < 200 && !gated; i++) await delay(5);
+        assert.equal(gated, true);
+        const timers = recordWatchTimers();
 
         await helper.unload();
         await settle();
-        const callsAtClose = share.calls.length;
-        gate.release(restError(404, 'ResourceNotFound'));
-        await delay(POLL_MS * 2);
-
-        assert.deepEqual(share.calls.slice(callsAtClose), []);
-    });
-
-    it('fetches no further listing page after close when a recursive scan returns', async function () {
-        share.pageSize = 1;
-        share.addFile('watch/z.txt', 'z');
-        const gate = share.gateOnce('listFilesAndDirectories', 'watch/dir');
-        await load({ depth: 1 });
-        await gate.reached;
-
-        await helper.unload();
-        await settle();
-        const callsAtClose = share.calls.length;
-        gate.release();
-        await delay(POLL_MS * 2);
-
-        assert.deepEqual(share.calls.slice(callsAtClose), []);
-    });
-
-    it('stays silent after close when the initial scan is still running', async function () {
-        const gate = share.gateOnce('listFilesAndDirectories', 'watch');
-        await load({});
-        await gate.reached;
-        const counts = track(helper.getNode('n1'));
-
-        await helper.unload();
-        await settle();
-        const atClose = counts.snapshot();
-        gate.release();
-        await delay(POLL_MS * 2);
-
-        assert.deepEqual(counts.snapshot(), atClose);
-        assert.equal(listCalls(), 1);
-    });
-
-    it('does not report an error after close when an in-flight scan fails', async function () {
-        const gate = share.gateOnce('listFilesAndDirectories', 'watch');
-        await load({});
-        await gate.reached;
-        const counts = track(helper.getNode('n1'));
-
-        await helper.unload();
-        await settle();
-        const atClose = counts.snapshot();
-        gate.release(restError(500, 'InternalError'));
-        await delay(POLL_MS * 2);
-
-        assert.deepEqual(counts.snapshot(), atClose);
-        assert.equal(listCalls(), 1);
-    });
-
-    it('treats an advancing SMB last-write time (fileLastWriteOn) as an unfinished write', async function () {
-        await load({ ignoreInitial: true, awaitWriteFinish: true, stabilityThreshold: '600' });
+        const closedAt = Date.now();
+        release();
         await delay(100);
-        const fixed = { etag: 'fixed', lastModified: new Date(0), contentLength: 10 };
-        share.addFile('watch/upload.bin', '0123456789');
-        share.setFileProperties('watch/upload.bin', { ...fixed, fileLastWriteOn: new Date() });
 
-        const events = [];
-        helper.getNode('out').on('input', (msg) => events.push(msg.file.path));
-        for (let i = 0; i < 6; i++) {
-            await delay(200);
-            share.setFileProperties('watch/upload.bin', { fileLastWriteOn: new Date() });
-        }
-        assert.deepEqual(events, [], 'no add while the last-write time keeps moving');
-
-        await delay(600 + POLL_MS * 3);
-        assert.deepEqual(events, ['watch/upload.bin']);
+        assert.deepEqual(
+            timers.filter((t) => t.at >= closedAt),
+            [],
+        );
     });
 
     describe('stability re-check (awaitWriteFinish)', function () {
-        const AWAIT = { awaitWriteFinish: true };
-
         it('releases a stable file about one threshold after it was seen, before the next poll', async function () {
             const t0 = Date.now();
             await load({ ...AWAIT, pollInterval: '1000', stabilityThreshold: '300' });
@@ -455,8 +394,7 @@ describe('azure-directory-watch node', function () {
         });
 
         it('waits at least the threshold when it is about twice the poll interval', async function () {
-            await load({ ...AWAIT, ignoreInitial: true, stabilityThreshold: '500' });
-            await delay(100);
+            await loadAwaitNew({ pollInterval: POLL_MS, stabilityThreshold: '500' });
             const added = nextEvent('watch/new.txt');
             const t0 = Date.now();
             share.addFile('watch/new.txt', 'n');
@@ -465,14 +403,30 @@ describe('azure-directory-watch node', function () {
             assert.ok(at - t0 >= 500 && at - t0 < 1150, `released ${at - t0} ms after creation`);
         });
 
+        it('treats an advancing SMB last-write time (fileLastWriteOn) as an unfinished write', async function () {
+            await loadAwaitNew({ pollInterval: POLL_MS, stabilityThreshold: '600' });
+            const fixed = { etag: 'fixed', lastModified: new Date(0), contentLength: 10 };
+            share.addFile('watch/upload.bin', '0123456789');
+            share.setFileProperties('watch/upload.bin', { ...fixed, fileLastWriteOn: new Date() });
+
+            const events = [];
+            helper.getNode('out').on('input', (msg) => events.push(msg.file.path));
+            for (let i = 0; i < 6; i++) {
+                await delay(200);
+                share.setFileProperties('watch/upload.bin', { fileLastWriteOn: new Date() });
+            }
+            assert.deepEqual(events, [], 'no add while the last-write time keeps moving');
+
+            await delay(600 + POLL_MS * 3);
+            assert.deepEqual(events, ['watch/upload.bin']);
+        });
+
         it('defers a due re-check while polls are failing, and reports the outage once', async function () {
-            await load({ ...AWAIT, ignoreInitial: true, stabilityThreshold: '300' });
-            await delay(100);
+            await loadAwaitNew({ pollInterval: POLL_MS, stabilityThreshold: '300' });
             const events = eventsFor('watch/new.txt');
             share.addFile('watch/new.txt', 'n');
             await firstObservation('watch/new.txt');
-            share.failOnce('listFilesAndDirectories', 'watch', restError(503, 'ServerBusy'));
-            share.failOnce('listFilesAndDirectories', 'watch', restError(503, 'ServerBusy'));
+            failPolls(2);
             await delay(2000);
 
             const windows = share.faultHits.map((hit, index) => ({
@@ -485,19 +439,13 @@ describe('azure-directory-watch node', function () {
             );
             assert.deepEqual(recheckDuringBackoff, []);
             assert.equal(events.length, 1);
-            assert.equal(errorLogs('n1').length, 1);
+            assert.equal(errorLogs().length, 1);
         });
 
         it('ignores a stale in-flight re-check after the file was deleted and re-created', async function () {
             this.timeout(8000);
             const same = { etag: 'same', lastModified: new Date(0) };
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
+            await loadAwaitNew();
             const events = eventsFor('watch/x.txt');
             share.addFile('watch/x.txt', 'x');
             share.setFileProperties('watch/x.txt', same);
@@ -530,13 +478,7 @@ describe('azure-directory-watch node', function () {
 
         it('keeps a pending add when a re-check briefly finds the file missing', async function () {
             this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
+            await loadAwaitNew();
             const events = eventsFor('watch/y.txt');
             share.addFile('watch/y.txt', 'first');
             await firstObservation('watch/y.txt');
@@ -552,58 +494,81 @@ describe('azure-directory-watch node', function () {
 
         it('does not roll a pending file back to an older scan result that completes later', async function () {
             this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '500',
-                stabilityThreshold: '600',
-            });
-            await delay(100);
+            await loadAwaitNew({ pollInterval: '500', stabilityThreshold: '600' });
             const events = eventsFor('watch/p.txt');
             share.addFile('watch/p.txt', 'one');
             share.addFile('watch/q.txt', 'q');
             const t1 = await firstObservation('watch/p.txt');
             const gate = share.gateOnce('getProperties', 'watch/q.txt');
             await gate.reached;
-            await delay(Math.max(0, t1 + 550 - Date.now()));
+            await waitUntil(t1 + 550);
             share.addFile('watch/p.txt', 'three');
-            await delay(Math.max(0, t1 + 900 - Date.now()));
+            await waitUntil(t1 + 900);
             gate.release();
-            await delay(Math.max(0, t1 + 1550 - Date.now()));
+            await waitUntil(t1 + 1550);
 
             assert.equal(events.length, 1, 'released once, without a rollback delay');
             assert.equal(events[0].file.stats.contentLength, 5);
         });
 
-        it('runs one re-check per file at a time and applies only the latest result', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
+        // The re-check of generation 'one' is held while a poll sees 'three', then completes.
+        for (const [title, outcome, until, errors] of [
+            ['succeeds', undefined, 2100, 0],
+            ['fails with 404', restError(404, 'ResourceNotFound'), 1700, 0],
+            ['fails with a server error', restError(500, 'InternalError'), 2900, 1],
+        ]) {
+            it(`runs one re-check per file at a time and releases the newer generation when the older re-check ${title}`, async function () {
+                this.timeout(6000);
+                await loadAwaitNew();
+                const events = eventsFor('watch/r.txt');
+                share.addFile('watch/r.txt', 'one');
+                const t1 = await firstObservation('watch/r.txt');
+                const gate = share.gateOnce('getProperties', 'watch/r.txt');
+                await gate.reached;
+                const issuedAt = Date.now();
+                share.addFile('watch/r.txt', 'three');
+                await waitUntil(t1 + 1300);
+                const whileInFlight = propertyCalls('watch/r.txt').filter(
+                    (call) => call.at > issuedAt,
+                );
+                gate.release(outcome);
+                await waitUntil(t1 + until);
+
+                assert.equal(whileInFlight.length, 1, 'only the poll scan, no second re-check');
+                assert.equal(events.length, 1, 'the newer generation is released once');
+                assert.equal(events[0].file.stats.contentLength, 5);
+                assert.equal(errorLogs().length, errors);
             });
-            await delay(100);
-            const events = eventsFor('watch/r.txt');
-            share.addFile('watch/r.txt', 'one');
-            await firstObservation('watch/r.txt');
-            const gate = share.gateOnce('getProperties', 'watch/r.txt');
-            await gate.reached;
-            const issuedAt = Date.now();
-            share.addFile('watch/r.txt', 'three');
-            await delay(1300);
-            const whileInFlight = propertyCalls('watch/r.txt').filter((call) => call.at > issuedAt);
-            gate.release();
-            await delay(600);
+        }
 
-            assert.equal(whileInFlight.length, 1, 'only the poll scan, no second re-check');
-            assert.equal(events.length, 1);
-            assert.equal(events[0].file.stats.contentLength, 5);
-        });
-    });
+        // A re-check is held across a poll that sees the same version with new metadata (not part
+        // of the signature), then completes.
+        for (const [title, outcome, until, errors] of [
+            ['with the properties it was issued for', 'as-issued', 1600, 0],
+            ['with the current properties', undefined, 1600, 0],
+            ['with 404', restError(404, 'ResourceNotFound'), 1600, 0],
+            ['with a server error', restError(500, 'InternalError'), 3200, 1],
+        ]) {
+            it(`releases once with the newest metadata when an older re-check completes ${title} after an unchanged poll`, async function () {
+                this.timeout(8000);
+                await loadAwaitNew();
+                const events = eventsFor('watch/s.txt');
+                share.addFile('watch/s.txt', 'same', { contentType: 'text/old' });
+                const t1 = await firstObservation('watch/s.txt');
+                const gate = share.gateOnce('getProperties', 'watch/s.txt');
+                await gate.reached;
+                share.setFileProperties('watch/s.txt', { contentType: 'text/new' });
+                const scans = listCalls();
+                for (let i = 0; i < 400 && listCalls() === scans; i++) await delay(5);
+                await waitUntil(t1 + 1100);
+                gate.release(outcome);
+                await waitUntil(t1 + until);
 
-    describe('stability re-check, r2 corrections', function () {
-        const AWAIT = { awaitWriteFinish: true };
+                assert.equal(events.length, 1);
+                assert.equal(events[0].file.stats.contentType, 'text/new');
+                assert.equal(errorLogs().length, errors);
+            });
+        }
 
         it('reports an output failure when a re-checked file is released', async function () {
             this.timeout(6000);
@@ -611,22 +576,16 @@ describe('azure-directory-watch node', function () {
             const onUnhandled = (reason) => unhandled.push(reason);
             process.on('unhandledRejection', onUnhandled);
             try {
-                await load({
-                    ...AWAIT,
-                    ignoreInitial: true,
-                    pollInterval: '1000',
-                    stabilityThreshold: '200',
-                });
-                helper.getNode('n1').setTypedProperty = async () => {
+                await loadAwaitNew();
+                interceptOutput(async () => {
                     throw new Error('context store unavailable');
-                };
-                await delay(100);
+                });
                 share.addFile('watch/o.txt', 'o');
                 await delay(1600);
 
                 assert.deepEqual(unhandled, []);
                 assert.ok(
-                    errorLogs('n1').some(
+                    errorLogs().some(
                         (entry) => entry.msg && entry.msg.message === 'context store unavailable',
                     ),
                 );
@@ -637,13 +596,7 @@ describe('azure-directory-watch node', function () {
 
         it('defers other due re-checks and the next poll after a re-check fails', async function () {
             this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
-            });
-            await delay(100);
+            await loadAwaitNew({ stabilityThreshold: '300' });
             share.addFile('watch/a2.txt', 'a');
             share.addFile('watch/b2.txt', 'b');
             const gate = share.gateOnce('getProperties', 'watch/b2.txt');
@@ -663,219 +616,24 @@ describe('azure-directory-watch node', function () {
                         (call.method === 'getProperties' && call.path === 'watch/b2.txt')),
             );
             assert.deepEqual(early, [], 'nothing issued before the shared not-before time');
-            assert.equal(errorLogs('n1').length, 1);
-        });
-
-        it('creates no stability timers after close when a directory send resumes', async function () {
-            share.addFile('watch/z2.txt', 'z');
-            await load({ ...AWAIT, filterDirs: true });
-            const node = helper.getNode('n1');
-            const writeOutput = node.setTypedProperty;
-            let release;
-            let gated = false;
-            const gate = new Promise((resolve) => (release = resolve));
-            node.setTypedProperty = async (...args) => {
-                if (!gated && args[3] && args[3].filetype === 'directory') {
-                    gated = true;
-                    await gate;
-                }
-                return writeOutput.apply(node, args);
-            };
-            for (let i = 0; i < 200 && !gated; i++) await delay(5);
-            assert.equal(gated, true);
-            const timers = recordWatchTimers();
-            try {
-                await helper.unload();
-                await settle();
-                const closedAt = Date.now();
-                release();
-                await delay(100);
-                assert.deepEqual(
-                    timers.requested.filter((t) => t.at >= closedAt),
-                    [],
-                );
-            } finally {
-                timers.restore();
-            }
-        });
-
-        it('ignores a stale 404 from an older re-check of a newer generation', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
-            const events = eventsFor('watch/r3.txt');
-            share.addFile('watch/r3.txt', 'one');
-            const t1 = await firstObservation('watch/r3.txt');
-            const gate = share.gateOnce('getProperties', 'watch/r3.txt');
-            await gate.reached;
-            share.addFile('watch/r3.txt', 'three');
-            await delay(Math.max(0, t1 + 1300 - Date.now()));
-            gate.release(restError(404, 'ResourceNotFound'));
-            await delay(Math.max(0, t1 + 1700 - Date.now()));
-
-            assert.equal(events.length, 1, 'released without waiting for another poll');
-            assert.equal(events[0].file.stats.contentLength, 5);
-        });
-
-        it('treats a poll whose output write keeps failing as one continuing outage', async function () {
-            const timers = compressWatchTimers();
-            try {
-                await load({ ignoreInitial: true });
-                await delay(20);
-                helper.getNode('n1').setTypedProperty = async () => {
-                    throw new Error('context store unavailable');
-                };
-                const before = timers.requested.length;
-                share.addFile('watch/out.txt', 'o');
-                await delay(150);
-
-                assert.deepEqual(
-                    timers.requested.slice(before, before + 4),
-                    [250, 500, 1000, 2000],
-                );
-                assert.equal(errorLogs('n1').length, 1);
-            } finally {
-                timers.restore();
-            }
-        });
-
-        it('does not strand a newer generation when an older re-check fails with a server error', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
-            const events = eventsFor('watch/r4.txt');
-            share.addFile('watch/r4.txt', 'one');
-            const t1 = await firstObservation('watch/r4.txt');
-            const gate = share.gateOnce('getProperties', 'watch/r4.txt');
-            await gate.reached;
-            share.addFile('watch/r4.txt', 'three');
-            await delay(Math.max(0, t1 + 1300 - Date.now()));
-            gate.release(restError(500, 'InternalError'));
-            await delay(Math.max(0, t1 + 2900 - Date.now()));
-
-            assert.equal(events.length, 1, 'the newer generation is still released');
-            assert.equal(events[0].file.stats.contentLength, 5);
-            assert.equal(errorLogs('n1').length, 1);
+            assert.equal(errorLogs().length, 1);
         });
 
         it('does not report a Change for the state an Add was just released with', async function () {
             this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchChange: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
+            await loadAwaitNew({ watchChange: true });
             const events = eventsFor('watch/f.txt');
             share.addFile('watch/f.txt', 'one');
             const t1 = await firstObservation('watch/f.txt');
-            await delay(Math.max(0, t1 + 100 - Date.now()));
+            await waitUntil(t1 + 100);
             share.addFile('watch/f.txt', 'three');
-            await delay(Math.max(0, t1 + 1700 - Date.now()));
+            await waitUntil(t1 + 1700);
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
-        });
-    });
-
-    describe('stability re-check, unchanged newer observations', function () {
-        const AWAIT = { awaitWriteFinish: true };
-
-        async function inFlightAcrossUnchangedPoll(fileName, outcome) {
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
-            const filePath = `watch/${fileName}`;
-            const events = eventsFor(filePath);
-            share.addFile(filePath, 'same');
-            const t1 = await firstObservation(filePath);
-            const gate = share.gateOnce('getProperties', filePath);
-            await gate.reached;
-            const scans = listCalls();
-            for (let i = 0; i < 400 && listCalls() === scans; i++) await delay(5);
-            await delay(Math.max(0, t1 + 1100 - Date.now()));
-            gate.release(outcome);
-            return { events, t1 };
-        }
-
-        it('still releases when a newer unchanged poll lands while the re-check is in flight', async function () {
-            this.timeout(6000);
-            const { events, t1 } = await inFlightAcrossUnchangedPoll('s1.txt');
-            await delay(Math.max(0, t1 + 1600 - Date.now()));
-
-            assert.equal(events.length, 1);
-        });
-
-        it('re-schedules after an older failed re-check when a newer unchanged poll landed', async function () {
-            this.timeout(8000);
-            const { events, t1 } = await inFlightAcrossUnchangedPoll(
-                's2.txt',
-                restError(500, 'InternalError'),
-            );
-            await delay(Math.max(0, t1 + 3200 - Date.now()));
-
-            assert.equal(events.length, 1);
-            assert.equal(errorLogs('n1').length, 1);
-        });
-
-        it('releases with the newest metadata when an older unchanged re-check completes last', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                pollInterval: '1000',
-                stabilityThreshold: '200',
-            });
-            await delay(100);
-            const filePath = 'watch/s4.txt';
-            const events = eventsFor(filePath);
-            share.addFile(filePath, 'same', { contentType: 'text/old' });
-            const t1 = await firstObservation(filePath);
-            const gate = share.gateOnce('getProperties', filePath);
-            await gate.reached;
-            // Not part of the signature: the newer poll sees the same version with new metadata.
-            share.setFileProperties(filePath, { contentType: 'text/new' });
-            await delay(Math.max(0, t1 + 1100 - Date.now()));
-            gate.release('as-issued');
-            await delay(Math.max(0, t1 + 1600 - Date.now()));
-
-            assert.equal(events.length, 1);
-            assert.equal(events[0].file.stats.contentType, 'text/new');
-        });
-
-        it('re-schedules after an older 404 when a newer poll saw the file', async function () {
-            this.timeout(6000);
-            const { events, t1 } = await inFlightAcrossUnchangedPoll(
-                's3.txt',
-                restError(404, 'ResourceNotFound'),
-            );
-            await delay(Math.max(0, t1 + 1600 - Date.now()));
-
-            assert.equal(events.length, 1);
+            assert.deepEqual(actions(events), ['add']);
         });
     });
 
     describe('stability re-check, old snapshots', function () {
-        const AWAIT = { awaitWriteFinish: true };
-
         it('does not turn an old scan that completes after a release into a Change', async function () {
             this.timeout(8000);
             share.addFile('watch/zz.txt', 'z');
@@ -889,23 +647,14 @@ describe('azure-directory-watch node', function () {
             gate.release();
             await delay(1300);
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
+            assert.deepEqual(actions(events), ['add']);
             assert.equal(events[0].file.stats.contentLength, 8);
         });
 
-        it('does not report a delete from an old listing when a newer re-check saw the file', async function () {
-            this.timeout(8000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchDelete: true,
-                pollInterval: '500',
-                stabilityThreshold: '1200',
-            });
-            await delay(100);
+        // After d.txt was seen, the next listing misses it (deleted meanwhile) and that poll's
+        // scan is held (scanGate) until d.txt exists again with `content`.
+        async function oldListingMissed(nodeConfig, content) {
+            await loadAwaitNew({ watchDelete: true, pollInterval: '500', ...nodeConfig });
             const events = eventsFor('watch/d.txt');
             share.addFile('watch/d.txt', 'one');
             const t1 = await firstObservation('watch/d.txt');
@@ -915,73 +664,57 @@ describe('azure-directory-watch node', function () {
             const scanGate = share.gateOnce('getProperties', 'watch/a.txt');
             listGate.release();
             await scanGate.reached;
-            share.addFile('watch/d.txt', 'two');
-            await delay(Math.max(0, t1 + 1300 - Date.now()));
-            scanGate.release();
-            await delay(Math.max(0, t1 + 3200 - Date.now()));
+            share.addFile('watch/d.txt', content);
+            return { events, t1, scanGate };
+        }
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
+        it('does not report a delete from an old listing when a newer re-check saw the file', async function () {
+            this.timeout(8000);
+            const { events, t1, scanGate } = await oldListingMissed(
+                { stabilityThreshold: '1200' },
+                'two',
             );
+            await waitUntil(t1 + 1300);
+            scanGate.release();
+            await waitUntil(t1 + 3200);
+
+            assert.deepEqual(actions(events), ['add']);
         });
 
         it('keeps the released version as the baseline when an old listing missed the file', async function () {
             this.timeout(8000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchChange: true,
-                watchDelete: true,
-                pollInterval: '500',
-                stabilityThreshold: '800',
-            });
-            await delay(100);
-            const events = eventsFor('watch/d.txt');
-            share.addFile('watch/d.txt', 'one');
-            const t1 = await firstObservation('watch/d.txt');
-            const listGate = share.gateOnce('listFilesAndDirectories', 'watch');
-            await listGate.reached;
-            share.files.delete('watch/d.txt');
-            const scanGate = share.gateOnce('getProperties', 'watch/a.txt');
-            listGate.release();
-            await scanGate.reached;
-            share.addFile('watch/d.txt', 'second');
+            const { events, t1, scanGate } = await oldListingMissed(
+                { watchChange: true, stabilityThreshold: '800' },
+                'second',
+            );
             // The re-checks see the new version at t1+800 and release it at about t1+1600,
             // while the listing that missed the file is still scanning.
-            await delay(Math.max(0, t1 + 1800 - Date.now()));
+            await waitUntil(t1 + 1800);
             const listsBefore = listCalls();
             scanGate.release();
             // Long enough for a wrong Change from that poll to pass its own stability wait.
-            await delay(Math.max(0, t1 + 3700 - Date.now()));
+            await waitUntil(t1 + 3700);
 
             assert.ok(listCalls() > listsBefore, 'a newer poll saw the released file');
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
+            assert.deepEqual(actions(events), ['add']);
             assert.equal(events[0].file.stats.contentLength, 6);
         });
     });
 
     describe('stability re-check, failed polls after a release', function () {
-        const AWAIT = { awaitWriteFinish: true };
-
         // Holds the first directory output for `ms`, then fails it (or lets it through); files
         // queued before it keep their own deadline.
         function holdFirstDirectoryOutput(ms, { fail = true } = {}) {
-            const node = helper.getNode('n1');
-            const writeOutput = node.setTypedProperty;
-            const state = { failed: false };
-            node.setTypedProperty = async (...args) => {
-                if (!state.failed && args[3] && args[3].filetype === 'directory') {
-                    state.failed = true;
+            const output = { held: false };
+            interceptOutput(async (write, file) => {
+                if (!output.held && file && file.filetype === 'directory') {
+                    output.held = true;
                     await delay(ms);
                     if (fail) throw new Error('context store unavailable');
                 }
-                return writeOutput.apply(node, args);
-            };
-            return state;
+                return write();
+            });
+            return output;
         }
 
         // First poll queues a.txt and fails on its directory output. The retry sees a.txt as a
@@ -997,14 +730,14 @@ describe('azure-directory-watch node', function () {
             holdFirstDirectoryOutput(100);
             const events = eventsFor('watch/a.txt');
             const t1 = await firstObservation('watch/a.txt');
-            for (let i = 0; i < 200 && errorLogs('n1').length === 0; i++) await delay(5);
+            for (let i = 0; i < 200 && errorLogs().length === 0; i++) await delay(5);
             share.files.delete('watch/a.txt');
             share.addDir('watch/a.txt');
             const gate = share.gateOnce('getProperties', 'watch/a.txt');
             await gate.reached;
             share.dirs.delete('watch/a.txt');
             share.addFile('watch/a.txt', 'version-B');
-            await delay(Math.max(0, t1 + replyAt - Date.now()));
+            await waitUntil(t1 + replyAt);
             const before = events.map((msg) => [msg.file.action, msg.file.filetype]);
             gate.release('as-issued');
             return { events, t1, before };
@@ -1023,109 +756,10 @@ describe('azure-directory-watch node', function () {
             const dirEvents = eventsFor('watch/dir');
             await delay(2600);
 
-            assert.equal(output.failed, true);
-            assert.equal(errorLogs('n1').length, 1);
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
-            assert.deepEqual(
-                dirEvents.map((msg) => msg.file.action),
-                ['add'],
-            );
-        });
-
-        it('does not add a new file again when a later poll fails after the file was released', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                filterDirs: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
-            });
-            await delay(100);
-            const output = holdFirstDirectoryOutput(600);
-            const events = eventsFor('watch/b.txt');
-            share.addFile('watch/b.txt', 'b');
-            share.addDir('watch/c');
-            const t1 = await firstObservation('watch/b.txt');
-            await delay(Math.max(0, t1 + 2400 - Date.now()));
-
-            assert.equal(output.failed, true);
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
-        });
-
-        it('reports a Change, not a second Add, when a released file changed before the retry', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchChange: true,
-                filterDirs: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
-            });
-            await delay(100);
-            holdFirstDirectoryOutput(600);
-            const events = eventsFor('watch/b.txt');
-            share.addFile('watch/b.txt', 'b');
-            share.addDir('watch/c');
-            const t1 = await firstObservation('watch/b.txt');
-            await nextEvent('watch/b.txt');
-            share.addFile('watch/b.txt', 'b2');
-            await delay(Math.max(0, t1 + 2400 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'change'],
-            );
-            assert.equal(events[1].file.stats.contentLength, 2);
-        });
-
-        it('keeps the released file, not an older directory reply, as the baseline', async function () {
-            this.timeout(6000);
-            const { events, t1, before } = await oldDirectoryReply(1300);
-            assert.deepEqual(before, [['add', 'file']], 'fixture: released before the old reply');
-            await delay(Math.max(0, t1 + 2600 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => [msg.file.action, msg.file.filetype]),
-                [['add', 'file']],
-            );
-        });
-
-        it('reports a later delete with the released type, not an older directory reply', async function () {
-            this.timeout(6000);
-            const { events, t1, before } = await oldDirectoryReply(1300);
-            assert.deepEqual(before, [['add', 'file']], 'fixture: released before the old reply');
-            await delay(Math.max(0, t1 + 1500 - Date.now()));
-            share.files.delete('watch/a.txt');
-            await delay(Math.max(0, t1 + 2300 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => [msg.file.action, msg.file.filetype]),
-                [
-                    ['add', 'file'],
-                    ['delete', 'file'],
-                ],
-            );
-        });
-
-        it('reports no directory delete when an older directory reply lands before the release', async function () {
-            this.timeout(6000);
-            // The re-check at t1+600 has seen the file; it is released at t1+1200.
-            const { events, t1, before } = await oldDirectoryReply(900);
-            assert.deepEqual(before, [], 'fixture: not released yet when the old reply arrives');
-            await delay(Math.max(0, t1 + 2600 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => [msg.file.action, msg.file.filetype]),
-                [['add', 'file']],
-            );
+            assert.equal(output.held, true);
+            assert.equal(errorLogs().length, 1);
+            assert.deepEqual(actions(events), ['add']);
+            assert.deepEqual(actions(dirEvents), ['add']);
         });
 
         it('reports the delete of a file released before its failed first poll was retried', async function () {
@@ -1143,84 +777,160 @@ describe('azure-directory-watch node', function () {
             share.files.delete('watch/a.txt');
             await delay(1800);
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'delete'],
-            );
+            assert.deepEqual(actions(events), ['add', 'delete']);
         });
 
-        it('reports the delete of a new file released before its failed poll was retried', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                filterDirs: true,
-                watchDelete: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
+        // A new file b.txt is released while the poll that found it holds a failing directory
+        // output; then `then` runs before that poll is retried.
+        for (const [title, nodeConfig, then, expected] of [
+            [
+                'does not add a new file again when a later poll fails after the file was released',
+                {},
+                () => {},
+                [['add', 1]],
+            ],
+            [
+                'reports a Change, not a second Add, when a released file changed before the retry',
+                { watchChange: true },
+                () => share.addFile('watch/b.txt', 'b2'),
+                [
+                    ['add', 1],
+                    ['change', 2],
+                ],
+            ],
+            [
+                'reports the delete of a new file released before its failed poll was retried',
+                { watchDelete: true },
+                () => share.files.delete('watch/b.txt'),
+                [
+                    ['add', 1],
+                    ['delete', null],
+                ],
+            ],
+        ]) {
+            it(title, async function () {
+                this.timeout(6000);
+                await loadAwaitNew({ filterDirs: true, stabilityThreshold: '300', ...nodeConfig });
+                const output = holdFirstDirectoryOutput(600);
+                const events = eventsFor('watch/b.txt');
+                share.addFile('watch/b.txt', 'b');
+                share.addDir('watch/c');
+                const t1 = await firstObservation('watch/b.txt');
+                await nextEvent('watch/b.txt');
+                then();
+                await waitUntil(t1 + 2400);
+
+                assert.equal(output.held, true);
+                assert.deepEqual(
+                    events.map((msg) => [
+                        msg.file.action,
+                        msg.file.stats && msg.file.stats.contentLength,
+                    ]),
+                    expected,
+                );
             });
-            await delay(100);
-            holdFirstDirectoryOutput(600);
-            const events = eventsFor('watch/b.txt');
-            share.addFile('watch/b.txt', 'b');
-            share.addDir('watch/c');
-            const t1 = await firstObservation('watch/b.txt');
-            await nextEvent('watch/b.txt');
-            share.files.delete('watch/b.txt');
-            await delay(Math.max(0, t1 + 2400 - Date.now()));
+        }
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'delete'],
-            );
-        });
+        for (const [title, replyAt, releasedBefore] of [
+            ['keeps the released file, not an older directory reply, as the baseline', 1300, true],
+            // The re-check at t1+600 has seen the file; it is released at t1+1200.
+            [
+                'reports no directory delete when an older directory reply lands before the release',
+                900,
+                false,
+            ],
+        ]) {
+            it(title, async function () {
+                this.timeout(6000);
+                const { events, t1, before } = await oldDirectoryReply(replyAt);
+                assert.deepEqual(
+                    before,
+                    releasedBefore ? [['add', 'file']] : [],
+                    'fixture: released before the old reply arrives, or not',
+                );
+                await waitUntil(t1 + 2600);
 
-        it('keeps a release that lands while its poll is still writing outputs', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchChange: true,
-                filterDirs: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
+                assert.deepEqual(
+                    events.map((msg) => [msg.file.action, msg.file.filetype]),
+                    [['add', 'file']],
+                );
             });
-            await delay(100);
-            holdFirstDirectoryOutput(1200, { fail: false });
-            const events = eventsFor('watch/x.txt');
-            share.addFile('watch/x.txt', 'one');
-            share.addDir('watch/y');
-            const t1 = await firstObservation('watch/x.txt');
-            await delay(50);
-            // Changed after that poll saw it; its re-checks release this version mid-poll.
-            share.addFile('watch/x.txt', 'two');
-            await delay(Math.max(0, t1 + 2900 - Date.now()));
+        }
+
+        it('reports a later delete with the released type, not an older directory reply', async function () {
+            this.timeout(6000);
+            const { events, t1, before } = await oldDirectoryReply(1300);
+            assert.deepEqual(before, [['add', 'file']], 'fixture: released before the old reply');
+            await waitUntil(t1 + 1500);
+            share.files.delete('watch/a.txt');
+            await waitUntil(t1 + 2300);
 
             assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
+                events.map((msg) => [msg.file.action, msg.file.filetype]),
+                [
+                    ['add', 'file'],
+                    ['delete', 'file'],
+                ],
             );
-            assert.equal(events[0].file.stats.contentLength, 3);
         });
+
+        // x.txt changes after the poll that found it saw it; its re-checks release that version
+        // at about t1+600, while the poll still writes outputs until about t1+1200.
+        for (const [title, nodeConfig, deleteAt, until, expected] of [
+            [
+                'keeps a release that lands while its poll is still writing outputs',
+                { watchChange: true },
+                null,
+                2900,
+                [['add', 3]],
+            ],
+            [
+                'reports one delete for a file released while its poll was writing outputs',
+                { watchDelete: true },
+                1300,
+                2600,
+                [
+                    ['add', 3],
+                    ['delete', null],
+                ],
+            ],
+        ]) {
+            it(title, async function () {
+                this.timeout(6000);
+                await loadAwaitNew({ filterDirs: true, stabilityThreshold: '300', ...nodeConfig });
+                holdFirstDirectoryOutput(1200, { fail: false });
+                const events = eventsFor('watch/x.txt');
+                share.addFile('watch/x.txt', 'one');
+                share.addDir('watch/y');
+                const t1 = await firstObservation('watch/x.txt');
+                await delay(50);
+                share.addFile('watch/x.txt', 'two');
+                if (deleteAt) {
+                    await waitUntil(t1 + deleteAt);
+                    share.files.delete('watch/x.txt');
+                }
+                await waitUntil(t1 + until);
+
+                assert.deepEqual(
+                    events.map((msg) => [
+                        msg.file.action,
+                        msg.file.stats && msg.file.stats.contentLength,
+                    ]),
+                    expected,
+                );
+            });
+        }
 
         it("follows a release that lands during a delete output with that file's delete", async function () {
             this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchDelete: true,
-                pollInterval: '1000',
-                stabilityThreshold: '600',
-            });
-            const node = helper.getNode('n1');
-            const writeOutput = node.setTypedProperty;
+            await loadAwaitNew({ watchDelete: true, stabilityThreshold: '600' });
             let deletes = 0;
             let secondDeleteStarted;
             const secondDelete = new Promise((resolve) => (secondDeleteStarted = resolve));
             let finishDelete;
             const deleteHeld = new Promise((resolve) => (finishDelete = resolve));
-            node.setTypedProperty = async (...args) => {
-                if (args[3].action === 'delete' && args[3].path === 'watch/a.txt') {
+            interceptOutput(async (write, file) => {
+                if (file.action === 'delete' && file.path === 'watch/a.txt') {
                     deletes += 1;
                     if (deletes === 1) {
                         // b's re-check is issued meanwhile, before this poll fails: a failed
@@ -1231,9 +941,8 @@ describe('azure-directory-watch node', function () {
                     secondDeleteStarted();
                     await deleteHeld;
                 }
-                return writeOutput.apply(node, args);
-            };
-            await delay(100);
+                return write();
+            });
             const events = eventsFor('watch/b.txt');
             share.files.delete('watch/a.txt');
             share.addFile('watch/b.txt', 'b');
@@ -1243,46 +952,14 @@ describe('azure-directory-watch node', function () {
             const listsAtCheck = listCalls();
             share.files.delete('watch/b.txt');
             await secondDelete; // the retry saw b missing and is writing a.txt's delete
-            assert.equal(errorLogs('n1').length, 1, 'fixture: the poll that found b failed');
+            assert.equal(errorLogs().length, 1, 'fixture: the poll that found b failed');
             assert.equal(listCalls(), listsAtCheck + 1, 'fixture: the re-check preceded the retry');
             gate.release('as-issued');
             await delay(100);
             finishDelete();
             await delay(300);
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'delete'],
-            );
-        });
-
-        it('reports one delete for a file released while its poll was writing outputs', async function () {
-            this.timeout(6000);
-            await load({
-                ...AWAIT,
-                ignoreInitial: true,
-                watchDelete: true,
-                filterDirs: true,
-                pollInterval: '1000',
-                stabilityThreshold: '300',
-            });
-            await delay(100);
-            holdFirstDirectoryOutput(1200, { fail: false });
-            const events = eventsFor('watch/x.txt');
-            share.addFile('watch/x.txt', 'one');
-            share.addDir('watch/y');
-            const t1 = await firstObservation('watch/x.txt');
-            await delay(50);
-            share.addFile('watch/x.txt', 'two');
-            // Released at about t1+600, before that poll commits at about t1+1200.
-            await delay(Math.max(0, t1 + 1300 - Date.now()));
-            share.files.delete('watch/x.txt');
-            await delay(Math.max(0, t1 + 2600 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'delete'],
-            );
+            assert.deepEqual(actions(events), ['add', 'delete']);
         });
 
         it('ignores an older retry observation of a file released meanwhile', async function () {
@@ -1297,26 +974,21 @@ describe('azure-directory-watch node', function () {
             const output = holdFirstDirectoryOutput(100);
             const events = eventsFor('watch/a.txt');
             const t1 = await firstObservation('watch/a.txt');
-            for (let i = 0; i < 200 && errorLogs('n1').length === 0; i++) await delay(5);
+            for (let i = 0; i < 200 && errorLogs().length === 0; i++) await delay(5);
             const gate = share.gateOnce('getProperties', 'watch/a.txt');
             await gate.reached; // the retry's request, issued before the change below
             share.setFileProperties('watch/a.txt', { etag: 'version-2' });
-            await delay(Math.max(0, t1 + 1300 - Date.now()));
+            await waitUntil(t1 + 1300);
             gate.release('as-issued');
-            await delay(Math.max(0, t1 + 3000 - Date.now()));
+            await waitUntil(t1 + 3000);
 
-            assert.equal(output.failed, true);
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add'],
-            );
+            assert.equal(output.held, true);
+            assert.deepEqual(actions(events), ['add']);
             assert.equal(events[0].file.stats.etag, 'version-2');
         });
     });
 
     describe('output order', function () {
-        const AWAIT = { awaitWriteFinish: true };
-
         // Holds the Add's output write until t1+1500 (then fails it when `error` is given), while
         // a Change to the same file is decided at about t1+1050. Records each write's times.
         async function slowFirstWrite(error) {
@@ -1326,51 +998,63 @@ describe('azure-directory-watch node', function () {
                 pollInterval: '250',
                 stabilityThreshold: '300',
             });
-            const node = helper.getNode('n1');
-            const writeOutput = node.setTypedProperty;
             const writes = [];
-            node.setTypedProperty = async (...args) => {
-                const write = { action: args[3].action, started: Date.now() };
-                writes.push(write);
+            interceptOutput(async (write, file) => {
+                const entry = { action: file.action, started: Date.now() };
+                writes.push(entry);
                 try {
                     if (writes.length === 1) {
-                        await delay(Math.max(0, t1 + 1500 - Date.now()));
+                        await waitUntil(t1 + 1500);
                         if (error) throw error;
                     }
-                    return await writeOutput.apply(node, args);
+                    return await write();
                 } finally {
-                    write.finished = Date.now();
+                    entry.finished = Date.now();
                 }
-            };
+            });
             const events = eventsFor('watch/a.txt');
             const t1 = await firstObservation('watch/a.txt');
-            await delay(Math.max(0, t1 + 600 - Date.now()));
+            await waitUntil(t1 + 600);
             share.addFile('watch/a.txt', 'aa');
             return { events, writes, t1 };
         }
 
-        it('writes and sends a later event only after an earlier slow output write', async function () {
-            this.timeout(6000);
-            const { events, writes, t1 } = await slowFirstWrite();
-            await delay(Math.max(0, t1 + 2200 - Date.now()));
+        for (const [title, error, expected] of [
+            [
+                'writes and sends a later event only after an earlier slow output write',
+                undefined,
+                ['add', 'change'],
+            ],
+            [
+                'reports a failed output write and delivers the next event after it',
+                new Error('context store unavailable'),
+                ['change'],
+            ],
+        ]) {
+            it(title, async function () {
+                this.timeout(6000);
+                const { events, writes, t1 } = await slowFirstWrite(error);
+                await waitUntil(t1 + 2200);
 
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['add', 'change'],
-            );
-            assert.deepEqual(
-                writes.map((write) => write.action),
-                ['add', 'change'],
-            );
-            assert.ok(writes[1].started >= writes[0].finished, 'the Change waited for the Add');
-        });
+                assert.deepEqual(actions(events), expected);
+                assert.deepEqual(
+                    writes.map((write) => write.action),
+                    ['add', 'change'],
+                );
+                assert.ok(writes[1].started >= writes[0].finished, 'the Change waited for the Add');
+                const reported = errorLogs().filter(
+                    (entry) => entry.msg && entry.msg.message === 'context store unavailable',
+                );
+                assert.equal(reported.length, error ? 1 : 0);
+            });
+        }
 
         it('starts no queued output write after close', async function () {
             this.timeout(6000);
             const { events, writes, t1 } = await slowFirstWrite();
-            await delay(Math.max(0, t1 + 1250 - Date.now()));
+            await waitUntil(t1 + 1250);
             await helper.unload();
-            await delay(Math.max(0, t1 + 1800 - Date.now()));
+            await waitUntil(t1 + 1800);
 
             assert.deepEqual(
                 writes.map((write) => write.action),
@@ -1378,135 +1062,101 @@ describe('azure-directory-watch node', function () {
             );
             assert.deepEqual(events, []);
         });
-
-        it('reports a failed output write and delivers the next event after it', async function () {
-            this.timeout(6000);
-            const { events, writes, t1 } = await slowFirstWrite(
-                new Error('context store unavailable'),
-            );
-            await delay(Math.max(0, t1 + 2200 - Date.now()));
-
-            assert.deepEqual(
-                events.map((msg) => msg.file.action),
-                ['change'],
-            );
-            assert.ok(writes[1].started >= writes[0].finished, 'the Change waited for the failure');
-            const reported = errorLogs('n1').filter(
-                (entry) => entry.msg && entry.msg.message === 'context store unavailable',
-            );
-            assert.equal(reported.length, 1);
-        });
     });
 
     describe('stability re-check, long thresholds', function () {
-        const AWAIT = { awaitWriteFinish: true };
         const MAX_TIMER = 2147483647;
         const LONG = 3000000000;
 
         it('does not release at once when the threshold exceeds the timer range', async function () {
-            const timers = recordWatchTimers();
-            try {
-                await load({ ...AWAIT, stabilityThreshold: String(LONG) });
-                assert.deepEqual(await collect(helper, 'out', 300), []);
-                assert.ok(timers.requested.length > 0);
-                for (const { ms } of timers.requested) assert.ok(ms <= MAX_TIMER, `delay ${ms}`);
-            } finally {
-                timers.restore();
-            }
+            const requested = recordWatchTimers();
+            await load({ ...AWAIT, stabilityThreshold: String(LONG) });
+            assert.deepEqual(await collect(helper, 'out', 300), []);
+            assert.ok(requested.length > 0);
+            for (const { ms } of requested) assert.ok(ms <= MAX_TIMER, `delay ${ms}`);
         });
 
         it('waits out the whole threshold in timer-range segments', async function () {
-            const timers = holdLongWatchTimers(1e6);
-            try {
-                await load({ ...AWAIT, stabilityThreshold: String(LONG) });
-                const events = eventsFor('watch/a.txt');
-                for (let i = 0; i < 100 && timers.held.length === 0; i++) await delay(5);
-                assert.deepEqual(
-                    timers.held.map((timer) => timer.ms),
-                    [MAX_TIMER],
-                );
-
-                timers.fire(timers.held[0]);
-                await delay(50);
-                assert.equal(events.length, 0, 'not released after the first segment');
-                assert.equal(timers.held.length, 2);
-                const rest = timers.held[1].ms;
-                assert.ok(
-                    rest <= LONG - MAX_TIMER && rest > LONG - MAX_TIMER - 1000,
-                    `rest ${rest}`,
-                );
-
-                timers.fire(timers.held[1]);
-                await delay(50);
-                assert.equal(events.length, 1);
-                assert.equal(timers.held.length, 2);
-            } finally {
-                timers.restore();
+            // Holds this module's timers of at least 1e6 ms; fire() runs one with the clock moved
+            // forward by the delays fired so far.
+            const held = [];
+            let elapsed = 0;
+            patchWatchTimers((setTimer, callback, ms, ...args) => {
+                if (ms < 1e6) return setTimer(callback, ms, ...args);
+                held.push({ ms, callback });
+                return setTimer(() => {}, 0);
+            });
+            function fire(timer) {
+                const now = Date.now;
+                elapsed += timer.ms;
+                Date.now = () => now() + elapsed;
+                try {
+                    timer.callback();
+                } finally {
+                    Date.now = now;
+                }
             }
+
+            await load({ ...AWAIT, stabilityThreshold: String(LONG) });
+            const events = eventsFor('watch/a.txt');
+            for (let i = 0; i < 100 && held.length === 0; i++) await delay(5);
+            assert.deepEqual(
+                held.map((timer) => timer.ms),
+                [MAX_TIMER],
+            );
+
+            fire(held[0]);
+            await delay(50);
+            assert.equal(events.length, 0, 'not released after the first segment');
+            assert.equal(held.length, 2);
+            const rest = held[1].ms;
+            assert.ok(rest <= LONG - MAX_TIMER && rest > LONG - MAX_TIMER - 1000, `rest ${rest}`);
+
+            fire(held[1]);
+            await delay(50);
+            assert.equal(events.length, 1);
+            assert.equal(held.length, 2);
         });
     });
 
     describe('poll failure backoff', function () {
-        it('reports the first failed poll once and doubles the delay until a poll succeeds', async function () {
-            const timers = compressWatchTimers();
-            try {
-                for (let i = 0; i < 4; i++) {
-                    share.failOnce(
-                        'listFilesAndDirectories',
-                        'watch',
-                        restError(503, 'ServerBusy'),
-                    );
-                }
-                await load({ ignoreInitial: true });
-                await delay(100);
-                assert.deepEqual(timers.requested.slice(0, 5), [250, 500, 1000, 2000, 250]);
-                assert.equal(errorLogs('n1').length, 1);
+        it('reports a failed poll once, doubles the delay up to 60 s until a poll succeeds, and reports a new outage', async function () {
+            const requested = compressWatchTimers();
+            failPolls(10);
+            await load({ ignoreInitial: true });
+            await delay(150);
+            assert.deepEqual(
+                requested.slice(0, 11),
+                [250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000, 250],
+            );
+            assert.equal(errorLogs().length, 1);
 
-                share.failOnce('listFilesAndDirectories', 'watch', restError(503, 'ServerBusy'));
-                await delay(100);
-                assert.equal(errorLogs('n1').length, 2, 'a new outage is reported again');
-            } finally {
-                timers.restore();
-            }
-        });
-
-        it('caps the backoff at 60 s', async function () {
-            const timers = compressWatchTimers();
-            try {
-                for (let i = 0; i < 10; i++) {
-                    share.failOnce(
-                        'listFilesAndDirectories',
-                        'watch',
-                        restError(503, 'ServerBusy'),
-                    );
-                }
-                await load({ ignoreInitial: true });
-                await delay(150);
-                assert.deepEqual(
-                    timers.requested.slice(0, 11),
-                    [250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000, 250],
-                );
-            } finally {
-                timers.restore();
-            }
+            failPolls(1);
+            await delay(100);
+            assert.equal(errorLogs().length, 2, 'a new outage is reported again');
         });
 
         it('never retries faster than a poll interval above the cap', async function () {
-            const timers = compressWatchTimers();
-            try {
-                for (let i = 0; i < 3; i++) {
-                    share.failOnce(
-                        'listFilesAndDirectories',
-                        'watch',
-                        restError(503, 'ServerBusy'),
-                    );
-                }
-                await load({ ignoreInitial: true, pollInterval: '70000' });
-                await delay(100);
-                assert.deepEqual(timers.requested.slice(0, 4), [70000, 70000, 70000, 70000]);
-            } finally {
-                timers.restore();
-            }
+            const requested = compressWatchTimers();
+            failPolls(3);
+            await load({ ignoreInitial: true, pollInterval: '70000' });
+            await delay(100);
+            assert.deepEqual(requested.slice(0, 4), [70000, 70000, 70000, 70000]);
+        });
+
+        it('treats a poll whose output write keeps failing as one continuing outage', async function () {
+            const requested = compressWatchTimers();
+            await load({ ignoreInitial: true });
+            await delay(20);
+            interceptOutput(async () => {
+                throw new Error('context store unavailable');
+            });
+            const before = requested.length;
+            share.addFile('watch/out.txt', 'o');
+            await delay(150);
+
+            assert.deepEqual(requested.slice(before, before + 4), [250, 500, 1000, 2000]);
+            assert.equal(errorLogs().length, 1);
         });
     });
 

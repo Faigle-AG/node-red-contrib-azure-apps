@@ -1,34 +1,21 @@
 const assert = require('assert/strict');
 const helper = require('node-red-node-test-helper');
 const directoryTransferNode = require('../src/directory-transfer.js');
-const { FakeShareServiceClient, fakeConfigNode } = require('./helpers/fake-share');
+const { FakeShareServiceClient, loadOnFakeShare } = require('./helpers/fake-share');
 const { trigger, lastStatusText } = require('./helpers/harness');
 
 helper.init(require.resolve('node-red'));
 
-// Characterization of the current azure-directory-transfer behavior (Phase 2.2a).
+// Behavior of azure-directory-transfer on the in-memory fake share.
 describe('azure-directory-transfer node', function () {
     let service;
     let share;
 
-    function load(nodeConfig) {
-        const flow = [
-            { id: 'f1', type: 'tab' },
-            { id: 'cfg', type: 'azure-file-config' },
-            {
-                id: 'n1',
-                z: 'f1',
-                type: 'azure-directory-transfer',
-                config: 'cfg',
-                shareName: 'share',
-                shareNameType: 'str',
-                wires: [['out']],
-                ...nodeConfig,
-            },
-            { id: 'out', z: 'f1', type: 'helper' },
-        ];
-        return helper.load([fakeConfigNode(service), directoryTransferNode], flow);
-    }
+    const load = (nodeConfig) =>
+        loadOnFakeShare(helper, service, [directoryTransferNode], {
+            type: 'azure-directory-transfer',
+            ...nodeConfig,
+        });
 
     beforeEach(function (done) {
         service = new FakeShareServiceClient();

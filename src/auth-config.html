@@ -28,6 +28,30 @@
             return this.name || this.accountName || 'Azure Config';
         },
         oneditprepare: function () {
+            // Options added by the security fixes live in the collapsed Advanced section. It opens
+            // by itself when one of them differs from its default, so such settings are never hidden.
+            const advancedNode = this;
+            const advancedDefaults = { credentialType: 'default', managedIdentityClientId: '' };
+            const $advanced = $('#node-config-advanced');
+            const $advancedToggle = $('#node-config-advanced-toggle');
+            function showAdvanced(open) {
+                $advanced.toggle(open);
+                $advancedToggle
+                    .find('i')
+                    .toggleClass('fa-caret-right', !open)
+                    .toggleClass('fa-caret-down', open);
+            }
+            $advancedToggle.on('click', function (e) {
+                e.preventDefault();
+                showAdvanced(!$advanced.is(':visible'));
+            });
+            showAdvanced(
+                Object.keys(advancedDefaults).some(function (key) {
+                    const value = advancedNode[key];
+                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                }),
+            );
+
             function updateAuthenticationRows() {
                 var authType = $('#node-config-input-authType').val();
 
@@ -37,10 +61,8 @@
                 $('#row-connection-string').toggle(authType === 'connectionString');
                 $('#row-sas-token').toggle(authType === 'sas');
                 $('#row-entra-help').toggle(authType === 'entra');
-                $('#row-credential-type').toggle(authType === 'entra');
                 $('#row-managed-identity-client-id').toggle(
-                    authType === 'entra' &&
-                        $('#node-config-input-credentialType').val() === 'managedIdentity',
+                    $('#node-config-input-credentialType').val() === 'managedIdentity',
                 );
             }
 
@@ -124,7 +146,23 @@
                 />
             </div>
 
-            <div class="form-row" id="row-credential-type">
+            <div class="form-row form-help-row" id="row-entra-help">
+                <label></label>
+                <div class="form-help">
+                    Uses DefaultAzureCredential. The consuming node requests the token scope
+                    required by its Azure service.
+                </div>
+            </div>
+        </fieldset>
+
+        <div class="form-row">
+            <a href="#" id="node-config-advanced-toggle">
+                <i class="fa fa-caret-right"></i>
+                Advanced
+            </a>
+        </div>
+        <div id="node-config-advanced" style="display: none">
+            <div class="form-row">
                 <label for="node-config-input-credentialType">
                     <i class="fa fa-id-badge"></i>
                     Credential
@@ -149,15 +187,8 @@
                 />
             </div>
 
-            <div class="form-row form-help-row" id="row-entra-help">
-                <label></label>
-                <div class="form-help">
-                    DefaultAzureCredential tries environment, workload identity, managed identity
-                    and developer sign-ins in turn. Pin one credential type in production. The
-                    consuming node requests the token scope required by its Azure service.
-                </div>
-            </div>
-        </fieldset>
+            <div class="form-tips">Used with Microsoft Entra ID only.</div>
+        </div>
     </div>
 </script>
 
@@ -168,11 +199,13 @@ Shared authentication configuration for Azure nodes.
 
 ### Authentication
 
-- **Microsoft Entra ID** uses `DefaultAzureCredential` by default. Each consuming node requests the scope required by its Azure service.
-    - **Credential** pins the credential type: *Managed identity only* (optionally a user-assigned identity by **Client ID**), *Workload identity only*, or *Environment (service principal) only*. The default, the full `DefaultAzureCredential` chain, tries environment variables, workload identity, managed identity and then developer sign-ins (Azure CLI, PowerShell, VS Code, azd) of the account running Node-RED, and honors the `AZURE_TOKEN_CREDENTIALS` environment variable.
-    - For Azure Files, the identity needs the *Storage File Data Privileged Reader/Contributor* role, which bypasses file ACLs: scope it to the one share the flows use.
+- **Microsoft Entra ID** uses `DefaultAzureCredential`, unless **Credential** under Advanced pins one credential type. Each consuming node requests the scope required by its Azure service.
 - **API key** stores a generic Azure service API key in Node-RED credentials.
 - **Storage account key**, **Storage connection string**, and **Storage SAS token** are intended for Azure File nodes.
 
+### Advanced
+
+- **Credential** (Microsoft Entra ID only): pins the credential type: *Managed identity only* (optionally a user-assigned identity by **Client ID**), *Workload identity only*, or *Environment (service principal) only*. The default, the full `DefaultAzureCredential` chain, tries environment variables, workload identity, managed identity and then developer sign-ins (Azure CLI, PowerShell, VS Code, azd) of the account running Node-RED, and honors `AZURE_TOKEN_CREDENTIALS`. Pin one type in production.
+- **Azure Files with Entra ID** needs the *Storage File Data Privileged Reader/Contributor* role, which bypasses file ACLs: scope it to the one share the flows use.
 </script>
 <!-- @formatter:on -->

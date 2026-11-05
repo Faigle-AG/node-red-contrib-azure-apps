@@ -1,4 +1,4 @@
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or requested.
 const TYPES = {
     output: ['msg', 'flow', 'global'],
@@ -86,31 +86,8 @@ module.exports = function (RED) {
         async function (req, res) {
             try {
                 const configNode = RED.nodes.getNode(String(req.query.config || '').trim());
-
-                if (!configNode) {
-                    return res.status(400).json({
-                        message: 'A deployed Azure Email Config is required',
-                    });
-                }
-
-                if ((configNode.userIdType || 'str') !== 'str') {
-                    return res.status(400).json({
-                        message:
-                            'Folder loading requires a static User ID / Email in Azure Email Config',
-                    });
-                }
-
-                const userId = String(configNode.userId || '').trim();
-                if (!userId || userId === '.' || userId === '..') {
-                    return res.status(400).json({
-                        message: 'User ID / Email is required in Azure Email Config',
-                    });
-                }
-                try {
-                    safety.checkMailbox(configNode, userId);
-                } catch (err) {
-                    return res.status(400).json({ message: err.message });
-                }
+                const { userId, error } = safety.folderMailbox(configNode);
+                if (error) return res.status(400).json({ message: error });
 
                 const accessToken = await configNode.getToken(
                     'https://graph.microsoft.com/.default',

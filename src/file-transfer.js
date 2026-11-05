@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or changed.
 const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -12,154 +12,15 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    const MAX_RANGE_SIZE = 4 * 1024 * 1024;
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
-
-    function normalizeAzurePath(value, label) {
-        if (typeof value !== 'string') {
-            throw createError(`${label} must resolve to a string`, 'INVALID_PATH');
-        }
-
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-
-        if (!normalized) throw createError(`${label} is missing`, 'PATH_MISSING');
-        if (normalized.split('/').some((segment) => segment === '.' || segment === '..')) {
-            throw createError(`${label} cannot contain . or .. segments`, 'INVALID_PATH');
-        }
-        // Also keeps '?' out of a rename destination, where the SDK would read it as the start
-        // of a query string (SEC-AZST-03).
-        safety.assertValidNames(normalized, label);
-        return normalized;
-    }
-
-    function splitFilePath(filename) {
-        const segments = filename.split('/');
-        return {
-            directoryPath: segments.slice(0, -1).join('/'),
-            fileName: segments[segments.length - 1],
-        };
-    }
-
-    function getDirectoryClient(shareClient, directoryPath) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        for (const segment of directoryPath.split('/')) client = client.getDirectoryClient(segment);
-        return client;
-    }
-
-    // Creates each missing level of directoryPath. After close it stops between levels; `changed`
-    // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress, request) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        const segments = directoryPath.split('/');
-        for (let index = 0; index < segments.length; index += 1) {
-            if (index > 0) progress.boundary();
-            client = client.getDirectoryClient(segments[index]);
-            const level = client;
-            const response = await progress.mutate(() =>
-                request((signal) => level.createIfNotExists({ abortSignal: signal })),
-            );
-            if (response.succeeded) progress.changed = true;
-        }
-        return client;
-    }
-
-    // A storage action's progress after close (Phase 2.8e): the action stops at the next boundary
-    // between independent steps. Once storage has changed, or may have changed (`changed`: a
-    // confirmed change, or a mutating call that failed with unknown effects), whatever ends the
-    // action after close is reported: the stop (NODE_CLOSING) or the storage call's own error.
-    // Before that, it completes quietly.
-    function createProgress(label, isClosing) {
-        const progress = {
-            changed: false,
-            boundary() {
-                if (isClosing()) {
-                    throw createError(
-                        `${label} stopped on close before it completed; changes already made were kept`,
-                        'NODE_CLOSING',
-                    );
-                }
-            },
-            // Runs one mutating SDK call. A call that fails may still have changed storage, so
-            // its failure counts as a change.
-            async mutate(call) {
-                try {
-                    return await call();
-                } catch (err) {
-                    progress.changed = true;
-                    throw err;
-                }
-            },
-        };
-        return progress;
-    }
-
-    function getFileClient(shareClient, filename) {
-        const parts = splitFilePath(filename);
-        return getDirectoryClient(shareClient, parts.directoryPath).getFileClient(parts.fileName);
-    }
-
-    function fileHttpHeadersFromProperties(properties) {
-        const headers = {};
-        const mapping = {
-            fileContentType: properties.contentType || properties.fileContentType,
-            fileContentEncoding: properties.contentEncoding || properties.fileContentEncoding,
-            fileContentLanguage: properties.contentLanguage || properties.fileContentLanguage,
-            fileCacheControl: properties.cacheControl || properties.fileCacheControl,
-            fileContentDisposition:
-                properties.contentDisposition || properties.fileContentDisposition,
-        };
-
-        for (const [key, value] of Object.entries(mapping)) {
-            if (value !== undefined && value !== null && value !== '') headers[key] = value;
-        }
-        return headers;
-    }
-
-    // Once the destination file is created, close does not stop its range copies part-way (other
-    // failures still can). Every call runs with the request deadline (SEC-AZST-08).
-    async function copyFile(sourceFileClient, destinationFileClient, progress, request) {
-        const properties = await request((signal) =>
-            sourceFileClient.getProperties({ abortSignal: signal }),
-        );
-        progress.boundary();
-        const size = Number(properties.contentLength || 0);
-        const createOptions = {};
-        const headers = fileHttpHeadersFromProperties(properties);
-
-        if (Object.keys(headers).length > 0) createOptions.fileHttpHeaders = headers;
-        if (properties.metadata) createOptions.metadata = properties.metadata;
-
-        await progress.mutate(() =>
-            request((signal) =>
-                destinationFileClient.create(size, { ...createOptions, abortSignal: signal }),
-            ),
-        );
-        progress.changed = true;
-
-        for (let offset = 0; offset < size; offset += MAX_RANGE_SIZE) {
-            const count = Math.min(MAX_RANGE_SIZE, size - offset);
-            const buffer = await request((signal) =>
-                sourceFileClient.downloadToBuffer(offset, count, { abortSignal: signal }),
-            );
-            await request((signal) =>
-                destinationFileClient.uploadRange(buffer, offset, count, { abortSignal: signal }),
-            );
-        }
-    }
+    const {
+        createError,
+        splitFilePath,
+        getDirectoryClient,
+        ensureDirectory,
+        createProgress,
+        getFileClient,
+        copyFile,
+    } = safety;
 
     function AzureFileTransferNode(config) {
         RED.nodes.createNode(this, config);
@@ -292,11 +153,15 @@ module.exports = function (RED) {
                 // The node may have closed while the share and paths were read.
                 if (closing) return finishClosed();
                 const shareName = safety.validateShareName(shareNameRaw);
-                const sourcePath = normalizeAzurePath(sourceRaw, 'Source path');
+                const sourcePath = safety.normalizePath(sourceRaw, 'Source path', {
+                    missingCode: 'PATH_MISSING',
+                });
                 safety.assertInsideBase(sourcePath, baseDirectory, 'Source path');
                 let destinationPath = null;
                 if (action !== 'delete') {
-                    destinationPath = normalizeAzurePath(destinationRaw, 'Destination path');
+                    destinationPath = safety.normalizePath(destinationRaw, 'Destination path', {
+                        missingCode: 'PATH_MISSING',
+                    });
                     safety.assertInsideBase(destinationPath, baseDirectory, 'Destination path');
                 }
 

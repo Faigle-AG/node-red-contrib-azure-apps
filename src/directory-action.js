@@ -1,6 +1,6 @@
 'use strict';
 
-// The types each typed field offers in the editor (Phase 2.9). A configured type outside these
+// The types each typed field offers in the editor. A configured type outside these
 // fails clearly before anything is evaluated or changed.
 const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
@@ -12,130 +12,14 @@ module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
     const safety = require('./lib/storage-safety');
-
-    function createError(message, code, cause) {
-        const err = new Error(message);
-        if (code) err.code = code;
-        if (cause) err.cause = cause;
-        return err;
-    }
-
-    function normalizeAzurePath(value, options = {}) {
-        if (value === undefined || value === null) value = '';
-        if (typeof value !== 'string') {
-            throw createError(
-                `${options.label || 'Directory path'} must resolve to a string`,
-                'INVALID_PATH',
-            );
-        }
-
-        const normalized = value
-            .trim()
-            .replace(/\\/g, '/')
-            .split('/')
-            .filter((part) => part !== '')
-            .join('/');
-
-        if (!normalized && options.required) {
-            throw createError(
-                `${options.label || 'Directory path'} is missing`,
-                'DIRECTORY_PATH_MISSING',
-            );
-        }
-        if (
-            normalized &&
-            normalized.split('/').some((segment) => segment === '.' || segment === '..')
-        ) {
-            throw createError('Directory path cannot contain . or .. segments', 'INVALID_PATH');
-        }
-        safety.assertValidNames(normalized, options.label || 'Directory path');
-        return normalized;
-    }
-
-    function getDirectoryClient(shareClient, directoryPath) {
-        let client = shareClient.rootDirectoryClient;
-        if (!directoryPath) return client;
-        for (const segment of directoryPath.split('/')) client = client.getDirectoryClient(segment);
-        return client;
-    }
-
-    // Creates each missing level of directoryPath. After close it stops between levels; `changed`
-    // records a level it actually created.
-    async function ensureDirectory(shareClient, directoryPath, progress, request) {
-        let client = shareClient.rootDirectoryClient;
-        const segments = directoryPath.split('/');
-        for (let index = 0; index < segments.length; index += 1) {
-            if (index > 0) progress.boundary();
-            client = client.getDirectoryClient(segments[index]);
-            const level = client;
-            const response = await progress.mutate(() =>
-                request((signal) => level.createIfNotExists({ abortSignal: signal })),
-            );
-            if (response.succeeded) progress.changed = true;
-        }
-        return client;
-    }
-
-    // A storage action's progress after close (Phase 2.8e): the action stops at the next boundary
-    // between independent steps. Once storage has changed, or may have changed (`changed`: a
-    // confirmed change, or a mutating call that failed with unknown effects), whatever ends the
-    // action after close is reported: the stop (NODE_CLOSING) or the storage call's own error.
-    // Before that, it completes quietly.
-    function createProgress(label, isClosing) {
-        const progress = {
-            changed: false,
-            boundary() {
-                if (isClosing()) {
-                    throw createError(
-                        `${label} stopped on close before it completed; changes already made were kept`,
-                        'NODE_CLOSING',
-                    );
-                }
-            },
-            // Runs one mutating SDK call. A call that fails may still have changed storage, so
-            // its failure counts as a change.
-            async mutate(call) {
-                try {
-                    return await call();
-                } catch (err) {
-                    progress.changed = true;
-                    throw err;
-                }
-            },
-        };
-        return progress;
-    }
-
-    // A listing page's items as the SDK's own item listing gives them: files, then directories.
-    function pageItems(page) {
-        return [
-            ...page.segment.fileItems.map((item) => ({ kind: 'file', ...item })),
-            ...page.segment.directoryItems.map((item) => ({ kind: 'directory', ...item })),
-        ];
-    }
-
-    // Lists a directory for a multi-step action page by page. After close it stops before the next
-    // item and before requesting another page; a page without a continuation token ends the
-    // listing. Each page request runs with the request deadline (SEC-AZST-08); close does not
-    // abort it.
-    async function* listForAction(directoryClient, progress, timeoutMs) {
-        const pages = safety.pagedListing(timeoutMs, null, (abortSignal) =>
-            directoryClient.listFilesAndDirectories({ abortSignal }).byPage(),
-        );
-        try {
-            for (;;) {
-                const { value: page } = await pages.next();
-                for (const item of pageItems(page)) {
-                    progress.boundary();
-                    yield item;
-                }
-                if (!page.continuationToken) return;
-                progress.boundary();
-            }
-        } finally {
-            pages.release();
-        }
-    }
+    const {
+        createError,
+        getDirectoryClient,
+        ensureDirectory,
+        createProgress,
+        pageItems,
+        listForAction,
+    } = safety;
 
     // `limits.maxDepth` bounds the levels below the deleted directory (SEC-AZST-06); a deeper
     // subdirectory fails the delete with TOO_DEEP before it is listed.
@@ -319,9 +203,9 @@ module.exports = function (RED) {
                 // The node may have closed while the share and path were read.
                 if (closing) return finishClosed();
                 const shareName = safety.validateShareName(shareNameRaw);
-                const directoryPath = normalizeAzurePath(sourceRaw, {
-                    required: action !== 'list',
-                    label: 'Directory path',
+                const directoryPath = safety.normalizePath(sourceRaw, 'Directory path', {
+                    missingCode: action !== 'list' ? 'DIRECTORY_PATH_MISSING' : undefined,
+                    nullAsEmpty: true,
                 });
                 // The base directory itself can be listed and created, but not deleted.
                 safety.assertInsideBase(directoryPath, baseDirectory, 'Directory path', {
