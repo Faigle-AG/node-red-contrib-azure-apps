@@ -34,6 +34,13 @@
             return this.name || this.serviceUrl || 'Azure Files Config';
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-config-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -54,7 +61,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -115,25 +127,27 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-config-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-config-advanced" style="display: none">
-            <div class="form-row">
-                <label for="node-config-input-timeoutMs">
-                    <i class="fa fa-clock-o"></i>
-                    Timeout (ms)
-                </label>
-                <input
-                    type="text"
-                    id="node-config-input-timeoutMs"
-                    placeholder="300000 (0 = no limit)"
-                />
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-config-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-config-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-config-input-timeoutMs">
+                        <i class="fa fa-clock-o"></i>
+                        Timeout (ms)
+                    </label>
+                    <input
+                        type="text"
+                        id="node-config-input-timeoutMs"
+                        placeholder="300000 (0 = no limit)"
+                    />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 

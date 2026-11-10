@@ -38,6 +38,15 @@ const NODES = {
     'azure-directory-transfer': require('../src/directory-transfer.js'),
     'azure-directory-watch': require('../src/directory-watch.js'),
 };
+// Security fixtures explicitly request results so they continue inspecting returned data.
+const RESULT_TARGETS = {
+    'azure-file-read': { target: 'file', targetType: 'msg' },
+    'azure-file-write': { output: 'file', outputType: 'msg' },
+    'azure-file-transfer': { target: 'file', targetType: 'msg' },
+    'azure-directory-action': { property: 'file', propertyType: 'msg' },
+    'azure-directory-transfer': { target: 'file', targetType: 'msg' },
+    'azure-directory-watch': { target: 'file', targetType: 'msg' },
+};
 const SERVICE_URL = 'https://secacct.file.example.test';
 const ATTACKER = 'https://attacker.example.test';
 const BEARER = 'sec-azst-bearer-token-0001';
@@ -247,6 +256,7 @@ describe('azure-apps storage security (SEC-AZST)', function () {
         shareName: 'share',
         shareNameType: 'str',
         wires: [['out']],
+        ...RESULT_TARGETS[worker.type],
         ...worker,
     });
 
@@ -631,6 +641,7 @@ describe('azure-apps storage security (SEC-AZST)', function () {
 
             assert.equal(registrations.length, STORAGE_MODULES.length);
             assert.deepEqual([...new Set(required)].sort(), [
+                './lib/output',
                 './lib/storage-safety',
                 '@azure/identity',
                 '@azure/storage-file-share',
@@ -639,7 +650,12 @@ describe('azure-apps storage security (SEC-AZST)', function () {
             ]);
             const libRequired = [];
             loadModule(path.join(SRC, 'lib/storage-safety.js'), requireSpy(libRequired));
+            loadModule(path.join(SRC, 'lib/output.js'), requireSpy(libRequired));
             assert.deepEqual(libRequired, []);
+            assert.doesNotMatch(
+                fs.readFileSync(path.join(SRC, 'lib/output.js'), 'utf8'),
+                /\brequire\s*\(|\bimport\s*(?:\(|.*?\bfrom\b)|\b(?:fetch|WebSocket|XMLHttpRequest)\s*\(/,
+            );
         });
 
         it('SEC-AZST-17 [guard] no admin or HTTP-in endpoint is registered, and every secret is a password credential', async function () {

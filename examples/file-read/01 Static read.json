@@ -2,9 +2,9 @@
     {
         "id": "8115dfb8a1ff07f5",
         "type": "comment",
-        "name": "file-read — 01 Static read",
+        "name": "01 Static read",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-read-01 from the share.\n\nThe setup writes a text sample; read returns a Buffer in the configured Target. Check missing file returns exists: false.",
-        "x": 300,
+        "x": 150,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "a0a13233db24cc70",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "d0451be2bdcb7bea",
@@ -34,12 +35,8 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "3c795ddf45434da7"
-            ]
-        ]
+        "y": 80,
+        "wires": [["3c795ddf45434da7"]]
     },
     {
         "id": "3dfe001131354254",
@@ -56,13 +53,10 @@
         "actionStat": true,
         "source": "node-red-examples/file-read-01/input/settings.json",
         "sourceType": "str",
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "22b80656d746ad45"
-            ]
-        ]
+        "x": 630,
+        "y": 80,
+        "wires": [["22b80656d746ad45"]],
+        "maxFileSize": 16
     },
     {
         "id": "22b80656d746ad45",
@@ -76,8 +70,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 820,
+        "y": 80,
         "wires": []
     },
     {
@@ -94,12 +88,10 @@
         "data": "Hello from Node-RED!\n",
         "dataType": "str",
         "createDir": true,
-        "wires": [
-            [
-                "3dfe001131354254"
-            ]
-        ],
-        "x": 480,
-        "y": 140
+        "wires": [["3dfe001131354254"]],
+        "x": 410,
+        "y": 80,
+        "output": "file",
+        "outputType": "msg"
     }
 ]

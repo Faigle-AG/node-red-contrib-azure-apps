@@ -12,6 +12,7 @@ const LIMITS = { timeoutMs: 120000, analysisTimeoutMs: 600000, maxPolls: 600 };
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
 
     // Poll pacing: the service's Retry-After when it sends one, else 2 s, kept within 1-60 s.
@@ -84,7 +85,7 @@ module.exports = function (RED) {
         this.features = config.features;
         this.queryFields = config.queryFields;
         this.outputOptions = config.outputOptions;
-        this.output = config.output;
+        this.output = targetValue(config.output);
         this.outputType = config.outputType || 'msg';
         this.timeoutMs = config.timeoutMs;
         this.analysisTimeoutMs = config.analysisTimeoutMs;
@@ -139,9 +140,7 @@ module.exports = function (RED) {
                         throw err;
                     }
                 }
-                if (!TYPES.output.includes(node.outputType)) {
-                    throw new Error(`Unsupported target property type: ${node.outputType}`);
-                }
+                validateTarget(node.output, node.outputType);
 
                 let endpointRaw = await node.getTypedProperty(
                     node.endpoint,
@@ -427,7 +426,9 @@ module.exports = function (RED) {
                     analysis: resultData,
                 };
 
-                await node.setTypedProperty(node.output, node.outputType, msg, docDetails);
+                await writeTarget(node, node.output, node.outputType, msg, docDetails, {
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
 
                 node.status.succeeded('analysis complete');

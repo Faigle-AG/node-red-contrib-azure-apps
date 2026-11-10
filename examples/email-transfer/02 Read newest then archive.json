@@ -2,9 +2,9 @@
     {
         "id": "bf0b62ae849ac314",
         "type": "comment",
-        "name": "email-transfer — 02 Read newest then archive",
+        "name": "02 Read newest then archive",
         "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup. If the mailbox is empty, the second branch shows count: 0 and does not attempt a move. This reads the first returned message, not necessarily the newest.",
-        "x": 300,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -33,13 +33,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "53cde63d0025e32a"
-            ]
-        ]
+        "x": 230,
+        "y": 80,
+        "wires": [["53cde63d0025e32a"]]
     },
     {
         "id": "53cde63d0025e32a",
@@ -53,13 +49,11 @@
         "downloadAttachments": false,
         "output": "emails",
         "outputType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "d74b10de24cce44b"
-            ]
-        ]
+        "x": 530,
+        "y": 80,
+        "wires": [["d74b10de24cce44b"]],
+        "timeoutMs": 120000,
+        "maxResponseSize": 100
     },
     {
         "id": "2ae99b4abaf47a56",
@@ -71,13 +65,13 @@
         "messageIdType": "msg",
         "destinationId": "archive",
         "destinationName": "Archive",
-        "x": 1080,
-        "y": 140,
-        "wires": [
-            [
-                "7005ffcafedc3e34"
-            ]
-        ]
+        "x": 1060,
+        "y": 80,
+        "wires": [["7005ffcafedc3e34"]],
+        "target": "email",
+        "targetType": "msg",
+        "timeoutMs": 120000,
+        "maxResponseSize": 16
     },
     {
         "id": "7005ffcafedc3e34",
@@ -91,8 +85,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1380,
-        "y": 140,
+        "x": 1310,
+        "y": 80,
         "wires": []
     },
     {
@@ -114,15 +108,8 @@
         "checkall": "true",
         "repair": false,
         "outputs": 2,
-        "wires": [
-            [
-                "2ae99b4abaf47a56"
-            ],
-            [
-                "7005ffcafedc3e34"
-            ]
-        ],
-        "x": 780,
-        "y": 140
+        "wires": [["2ae99b4abaf47a56"], ["7005ffcafedc3e34"]],
+        "x": 790,
+        "y": 80
     }
 ]

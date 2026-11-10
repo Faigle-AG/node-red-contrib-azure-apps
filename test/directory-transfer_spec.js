@@ -14,6 +14,8 @@ describe('azure-directory-transfer node', function () {
     const load = (nodeConfig) =>
         loadOnFakeShare(helper, service, [directoryTransferNode], {
             type: 'azure-directory-transfer',
+            target: 'file',
+            targetType: 'msg',
             ...nodeConfig,
         });
 
@@ -64,12 +66,24 @@ describe('azure-directory-transfer node', function () {
         assert.equal(lastStatusText(result), 'Moved src');
     });
 
-    it('legacy: forwards the message unchanged when source equals destination', async function () {
+    it('reports a successful same-path operation without storage I/O', async function () {
         await load({ action: 'copy', source: 'src', destination: '/src/' });
 
         const result = await trigger(helper, 'n1', 'out', { file: { keep: 1 } });
 
-        assert.deepEqual(result.msg.file, { keep: 1 });
+        assert.deepEqual(result.msg.file, {
+            keep: 1,
+            success: true,
+            filetype: 'directory',
+            action: 'copy',
+            source: 'src',
+            destination: 'src',
+            path: 'src',
+            dir: '',
+            name: 'src',
+            base: 'src',
+            ext: '',
+        });
         assert.deepEqual(share.calls, []);
         assert.equal(lastStatusText(result), 'Source and Destination are identical');
     });

@@ -1,0 +1,1922 @@
+{
+    "ai-search/01 Create customers index.json": {
+        "columns": [80, 340, 600],
+        "nodes": {
+            "beeb2a763b6e8f7a": {
+                "type": "comment",
+                "name": "01 Create customers index",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "491cf86834b5317b": {
+                "type": "inject",
+                "name": "1. Create customers index",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "04d34dac34e121ae": {
+                "type": "azure-ai-search-index",
+                "name": "AI Search - Create index",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "d9568e68ec52f973": {
+                "type": "debug",
+                "name": "Index result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/02 Sync sample documents.json": {
+        "columns": [80, 280, 560],
+        "nodes": {
+            "7a71d9b814488a11": {
+                "type": "comment",
+                "name": "02 Sync sample documents",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "c5ac81402a692692": {
+                "type": "inject",
+                "name": "1. Load sample v",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "1674fc424546b7e8": {
+                "type": "azure-ai-search-sync",
+                "name": "AI Search - Sync customers",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "64ebdf8134b2fe3e": {
+                "type": "debug",
+                "name": "Sync result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/03 Simple text query.json": {
+        "columns": [80, 320, 620],
+        "nodes": {
+            "c5c1d99755acd1a1": {
+                "type": "comment",
+                "name": "03 Simple text query",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "c9edfbe4ee041c2f": {
+                "type": "inject",
+                "name": "1. Search Anna Keller",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "c9e54d09eb9404bd": {
+                "type": "azure-ai-search-query",
+                "name": "AI Search - Query customers",
+                "width": 260,
+                "height": 30,
+                "column": 1
+            },
+            "748318c2811eaaea": {
+                "type": "debug",
+                "name": "Search results",
+                "width": 160,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/04 Filtered query and count.json": {
+        "columns": [80, 360, 620],
+        "nodes": {
+            "ec77eeb1ad007cfd": {
+                "type": "comment",
+                "name": "04 Filtered query and count",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "de2b1e4772cb5bc2": {
+                "type": "inject",
+                "name": "1. Active low-risk customers",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "f60597cc22367ab8": {
+                "type": "azure-ai-search-query",
+                "name": "AI Search - Filtered query",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "879af167d69f13be": {
+                "type": "debug",
+                "name": "Full search response",
+                "width": 200,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/05 Message-driven query.json": {
+        "columns": [80, 340, 660],
+        "nodes": {
+            "4d30a8d227d7736c": {
+                "type": "comment",
+                "name": "05 Message-driven query",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "ed4a39633d7af256": {
+                "type": "inject",
+                "name": "1. Set query configuration",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "857777f0cfb2932e": {
+                "type": "azure-ai-search-query",
+                "name": "AI Search - Query from message",
+                "width": 280,
+                "height": 30,
+                "column": 1
+            },
+            "1b1e964a8fa6fec4": {
+                "type": "debug",
+                "name": "Dynamic query response",
+                "width": 220,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/06 Delete document.json": {
+        "columns": [80, 340, 620],
+        "nodes": {
+            "4fc75af4190ff769": {
+                "type": "comment",
+                "name": "06 Delete document",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "11055ec20d459670": {
+                "type": "inject",
+                "name": "1. Delete customer K0003",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "f4b406a1a2da51d7": {
+                "type": "azure-ai-search-sync",
+                "name": "AI Search - Delete customer",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "e01e94464523ed13": {
+                "type": "debug",
+                "name": "Delete result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "ai-search/07 End-to-end create sync query.json": {
+        "columns": [80, 400, 660, 880],
+        "nodes": {
+            "3c3e6e28fea2dcea": {
+                "type": "comment",
+                "name": "07 End-to-end create sync query",
+                "width": 260,
+                "height": 30,
+                "column": 0
+            },
+            "0cf9e2fb0d61bde3": {
+                "type": "inject",
+                "name": "1. Create index and sync samples",
+                "width": 280,
+                "height": 30,
+                "column": 0
+            },
+            "fb2d2c28d81a6fb9": {
+                "type": "azure-ai-search-index",
+                "name": "1. Create/update index",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "090d444f80d1f1db": {
+                "type": "azure-ai-search-sync",
+                "name": "2. Sync customers",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "0061220c25e18ca6": {
+                "type": "azure-ai-search-query",
+                "name": "3. Query customers",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "707c02f8688fd0f2": {
+                "type": "debug",
+                "name": "End-to-end result",
+                "width": 180,
+                "height": 30,
+                "column": 3
+            },
+            "9815f6a49799f9a0": {
+                "type": "debug",
+                "name": "msg.syncResult",
+                "width": 160,
+                "height": 30,
+                "column": 3
+            },
+            "ac6fab5845ab4d5c": {
+                "type": "inject",
+                "name": "2. Query after indexing",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            }
+        }
+    },
+    "directory-action/01 Static list.json": {
+        "columns": [80, 280, 480],
+        "nodes": {
+            "a93ab10e598a5c80": {
+                "type": "comment",
+                "name": "01 Static list",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "4344840cd8052610": {
+                "type": "inject",
+                "name": "1. List share root",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "351c4245bcb8eac4": {
+                "type": "azure-directory-action",
+                "name": "List share root",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "da7845c4dd4eb6c4": {
+                "type": "debug",
+                "name": "msg.file.content",
+                "width": 160,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-action/02 Create and delete.json": {
+        "columns": [80, 320, 620],
+        "nodes": {
+            "d68172b2a5f9da8d": {
+                "type": "comment",
+                "name": "02 Create and delete",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "3511d67e3d70e7ad": {
+                "type": "inject",
+                "name": "1. Create directory",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "80c88402683a6379": {
+                "type": "azure-directory-action",
+                "name": "Create examples/new/nested",
+                "width": 260,
+                "height": 30,
+                "column": 1
+            },
+            "2187ac971c805b27": {
+                "type": "inject",
+                "name": "2. Delete directory tree",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "ee463a406254c5d9": {
+                "type": "azure-directory-action",
+                "name": "Delete examples/new",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "4b7083909b139cfd": {
+                "type": "debug",
+                "name": "msg",
+                "width": 100,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-action/03 Dynamic actions.json": {
+        "columns": [80, 300, 560],
+        "nodes": {
+            "01eb32444047dcd9": {
+                "type": "comment",
+                "name": "03 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "a6314ff44e608421": {
+                "type": "inject",
+                "name": "1. Dynamic create",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "cb2773600df9b423": {
+                "type": "inject",
+                "name": "2. Dynamic list",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "7de69346e501cbbc": {
+                "type": "inject",
+                "name": "3. Dynamic delete",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "3f913032d50a5a07": {
+                "type": "azure-directory-action",
+                "name": "Dynamic directory action",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "fdc6b32d4b1a6fbf": {
+                "type": "debug",
+                "name": "msg",
+                "width": 100,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-action/04 Message source.json": {
+        "columns": [80, 340, 580, 800],
+        "nodes": {
+            "c88776c0427c7ce5": {
+                "type": "comment",
+                "name": "04 Message source",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "4f449ca4d1430219": {
+                "type": "inject",
+                "name": "1. Set msg.directoryPath",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "7dbb7eef016a902d": {
+                "type": "azure-directory-action",
+                "name": "List path from msg",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "5ae6b0e388aa170d": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            },
+            "970878130293d1be": {
+                "type": "azure-directory-action",
+                "name": "Create sample folder",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "directory-transfer/01 Static copy.json": {
+        "columns": [80, 320, 560, 780, 1020],
+        "nodes": {
+            "a10eb88a9a72b80c": {
+                "type": "comment",
+                "name": "01 Static copy",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "f212bf291c85b4b0": {
+                "type": "inject",
+                "name": "1. Copy examples/input",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "fdd0b35a80be3059": {
+                "type": "azure-directory-action",
+                "name": "Create copy-source",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "a841ee4ee4502c57": {
+                "type": "azure-file-write",
+                "name": "create example.txt",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "5dce59fed9c1ac05": {
+                "type": "azure-directory-transfer",
+                "name": "Copy input directory",
+                "width": 200,
+                "height": 30,
+                "column": 3
+            },
+            "f80dda5cfe0ab645": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 4
+            }
+        }
+    },
+    "directory-transfer/02 Static move.json": {
+        "columns": [80, 340, 580, 800, 1000],
+        "nodes": {
+            "e61a46bd37a9415e": {
+                "type": "comment",
+                "name": "02 Static move",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "7bdd97f18ceba322": {
+                "type": "inject",
+                "name": "1. Create source directory",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "1a1d38b96d63dcfa": {
+                "type": "azure-directory-action",
+                "name": "Create move-source",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "5afabd22f76cdbf2": {
+                "type": "azure-file-write",
+                "name": "create example.txt",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "985d873b7bcd598c": {
+                "type": "azure-directory-transfer",
+                "name": "Move directory",
+                "width": 160,
+                "height": 30,
+                "column": 3
+            },
+            "6ac4fcaf3ac38916": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 4
+            }
+        }
+    },
+    "directory-transfer/03 Dynamic actions.json": {
+        "columns": [80, 280, 560],
+        "nodes": {
+            "196161d23cece2f3": {
+                "type": "comment",
+                "name": "03 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "85479564739195a4": {
+                "type": "inject",
+                "name": "1. Create sample",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "d7ca68a5aa33a29f": {
+                "type": "inject",
+                "name": "2. Dynamic copy",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "2a07c13e7f207310": {
+                "type": "inject",
+                "name": "3. Dynamic move",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "89f34c98683ec9e5": {
+                "type": "azure-directory-transfer",
+                "name": "Dynamic directory transfer",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "769af62318257316": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            },
+            "a5996c6374d87228": {
+                "type": "azure-directory-action",
+                "name": "Create sample folder",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "cc44b427655e2fb0": {
+                "type": "debug",
+                "name": "msg.setupResult",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "directory-transfer/04 Message paths.json": {
+        "columns": [80, 340, 580, 820],
+        "nodes": {
+            "ee8a6ea8d776f716": {
+                "type": "comment",
+                "name": "04 Message paths",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "2a9f701a99d32fe9": {
+                "type": "inject",
+                "name": "1. Set source + destination",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "687e91581f8a35a4": {
+                "type": "azure-directory-transfer",
+                "name": "Copy paths from msg",
+                "width": 200,
+                "height": 30,
+                "column": 2
+            },
+            "710e9c056cca9b67": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "9dbd1040eebb9ee1": {
+                "type": "azure-directory-action",
+                "name": "Create sample folder",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "directory-watch/01 Watch share files.json": {
+        "columns": [80, 320, 520],
+        "nodes": {
+            "azwatch-help": {
+                "type": "comment",
+                "name": "01 Watch a disposable Azure file share",
+                "width": 300,
+                "height": 30,
+                "column": 0
+            },
+            "azwatch-watch": {
+                "type": "azure-directory-watch",
+                "name": "Watch example share",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "azwatch-debug": {
+                "type": "debug",
+                "name": "msg.watchEvent",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "azwatch-button-0": {
+                "type": "inject",
+                "name": "1. write",
+                "width": 100,
+                "height": 30,
+                "column": 0
+            },
+            "azwatch-write": {
+                "type": "azure-file-write",
+                "name": "write sample",
+                "width": 140,
+                "height": 30,
+                "column": 1
+            },
+            "azwatch-button-1": {
+                "type": "inject",
+                "name": "2. append",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "azwatch-append": {
+                "type": "azure-file-write",
+                "name": "append sample",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "azwatch-button-2": {
+                "type": "inject",
+                "name": "3. delete",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "azwatch-delete": {
+                "type": "azure-file-transfer",
+                "name": "delete sample",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "azwatch-result": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "document-intelligence/01 Static URL analysis.json": {
+        "columns": [80, 320, 620],
+        "nodes": {
+            "fb84a84ce66b2132": {
+                "type": "comment",
+                "name": "01 Static URL analysis",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "e73dfe02c2a7aa33": {
+                "type": "inject",
+                "name": "1. Analyze document",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "1343d882fb647e18": {
+                "type": "azure-document-intelligence",
+                "name": "Analyze static document URL",
+                "width": 260,
+                "height": 30,
+                "column": 1
+            },
+            "f6fbb7ea402cd9d2": {
+                "type": "debug",
+                "name": "msg.analysis",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "document-intelligence/02 Message document URL.json": {
+        "columns": [80, 340, 600],
+        "nodes": {
+            "43ab45f84ae68cd3": {
+                "type": "comment",
+                "name": "02 Message document URL",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "4202423aeaa8c818": {
+                "type": "inject",
+                "name": "1. Set msg.documentUrl",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "1594fc9436b748f1": {
+                "type": "azure-document-intelligence",
+                "name": "Analyze URL from msg",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "85daff5110ba42aa": {
+                "type": "debug",
+                "name": "msg.analysis",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "document-intelligence/03 Dynamic analysis.json": {
+        "columns": [80, 380, 660],
+        "nodes": {
+            "7d3bc4c978c193e9": {
+                "type": "comment",
+                "name": "03 Dynamic analysis",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "b7a3417db5fa2f2a": {
+                "type": "inject",
+                "name": "1. Dynamic document analysis",
+                "width": 260,
+                "height": 30,
+                "column": 0
+            },
+            "dc47a3cc1191efb5": {
+                "type": "azure-document-intelligence",
+                "name": "Dynamic document analysis",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "42d7ce6318797708": {
+                "type": "debug",
+                "name": "msg.analysis",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "document-intelligence/04 Base64 and custom target.json": {
+        "columns": [80, 340, 640],
+        "nodes": {
+            "9eff373dce16fb1f": {
+                "type": "comment",
+                "name": "04 Base64 and custom target",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "2f619fb2dc3d4f46": {
+                "type": "inject",
+                "name": "1. Set Base64 document",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "a73cde86a9742276": {
+                "type": "azure-document-intelligence",
+                "name": "Analyze Base64 to msg.result",
+                "width": 260,
+                "height": 30,
+                "column": 1
+            },
+            "2e482860edc28012": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-read/01 Static inbox.json": {
+        "columns": [80, 260, 440],
+        "nodes": {
+            "592919bd5f00eb47": {
+                "type": "comment",
+                "name": "01 Static inbox",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "fe41440a5ffd2c4e": {
+                "type": "inject",
+                "name": "1. Read Inbox",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "fdebc5176b85b83d": {
+                "type": "azure-email-read",
+                "name": "Read Inbox",
+                "width": 140,
+                "height": 30,
+                "column": 1
+            },
+            "bc60634a3c9edf64": {
+                "type": "debug",
+                "name": "msg.emails",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-read/02 Dynamic options.json": {
+        "columns": [80, 320, 560],
+        "nodes": {
+            "8d75ddcad56a9b93": {
+                "type": "comment",
+                "name": "02 Dynamic options",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "d677a2543e6389f8": {
+                "type": "inject",
+                "name": "1. Read 3 from Inbox",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "15e2d66c3b4fd02e": {
+                "type": "inject",
+                "name": "2. Read 5 from Archive",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "a54d2f3af3ccbfc6": {
+                "type": "azure-email-read",
+                "name": "Dynamic email read",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "465e6bb6cce07131": {
+                "type": "debug",
+                "name": "msg.emails",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-read/03 Custom target.json": {
+        "columns": [80, 260, 520],
+        "nodes": {
+            "dedafd4c7abdec13": {
+                "type": "comment",
+                "name": "03 Custom target",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "c7a0c12a75216c1d": {
+                "type": "inject",
+                "name": "1. Read Inbox",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "208d47073e86966f": {
+                "type": "azure-email-read",
+                "name": "Store under msg.result",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "32f7bfeeafa46282": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-read/04 Message user.json": {
+        "columns": [80, 380, 660],
+        "nodes": {
+            "dd85dcecae280224": {
+                "type": "comment",
+                "name": "04 Message user",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "da0f2cd8daceae0a": {
+                "type": "inject",
+                "name": "1. Read the configured mailbox",
+                "width": 260,
+                "height": 30,
+                "column": 0
+            },
+            "0189b8ab62b1f760": {
+                "type": "azure-email-read",
+                "name": "Mailbox from msg.mailbox",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "95d2bd2f00ff8dc4": {
+                "type": "debug",
+                "name": "msg.emails",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-transfer/01 Move message.json": {
+        "columns": [80, 300, 500],
+        "nodes": {
+            "57ebe79314d32e47": {
+                "type": "comment",
+                "name": "01 Move message",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "bbd0fe5978d72d47": {
+                "type": "inject",
+                "name": "1. Set message ID",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "4c0dce2cd1a05902": {
+                "type": "azure-email-transfer",
+                "name": "Move to Archive",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "bc53ddcc02fba82e": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-transfer/02 Read newest then archive.json": {
+        "columns": [80, 420, 680, 940, 1220],
+        "nodes": {
+            "bf0b62ae849ac314": {
+                "type": "comment",
+                "name": "02 Read newest then archive",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "c60f1e6ea2f40300": {
+                "type": "inject",
+                "name": "1. Read first returned Inbox message",
+                "width": 300,
+                "height": 30,
+                "column": 0
+            },
+            "53cde63d0025e32a": {
+                "type": "azure-email-read",
+                "name": "Read one Inbox message",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "2ae99b4abaf47a56": {
+                "type": "azure-email-transfer",
+                "name": "Move first result to Archive",
+                "width": 240,
+                "height": 30,
+                "column": 3
+            },
+            "7005ffcafedc3e34": {
+                "type": "debug",
+                "name": "Complete message",
+                "width": 180,
+                "height": 30,
+                "column": 4
+            },
+            "d74b10de24cce44b": {
+                "type": "switch",
+                "name": "Inbox has a message?",
+                "width": 220,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-transfer/03 Dynamic transfer.json": {
+        "columns": [80, 280, 540],
+        "nodes": {
+            "9c0ce18f3bdc4ecc": {
+                "type": "comment",
+                "name": "03 Dynamic transfer",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "c1ffb30cb81d5688": {
+                "type": "inject",
+                "name": "1. Dynamic move",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "2b01a265a88fb5bb": {
+                "type": "azure-email-transfer",
+                "name": "Dynamic email transfer",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "fa64d3158f47059e": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-transfer/04 Message user.json": {
+        "columns": [80, 300, 580],
+        "nodes": {
+            "90d4847e30f4ffca": {
+                "type": "comment",
+                "name": "04 Message user",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "1b590a17d7ae672b": {
+                "type": "inject",
+                "name": "1. Set message ID",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "0d110887197193d7": {
+                "type": "azure-email-transfer",
+                "name": "Mailbox from msg.mailbox",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "51c1fd7690ba1164": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-write/01 Static send.json": {
+        "columns": [80, 260, 440],
+        "nodes": {
+            "b3f4eb00643c3303": {
+                "type": "comment",
+                "name": "01 Static send",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "d8c0a70cd624a2af": {
+                "type": "inject",
+                "name": "1. Send email",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "a02f87e6d7c0e7fd": {
+                "type": "azure-email-write",
+                "name": "Send hello",
+                "width": 140,
+                "height": 30,
+                "column": 1
+            },
+            "8a27321721d46137": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-write/02 Message fields.json": {
+        "columns": [80, 300, 580],
+        "nodes": {
+            "7f8bb329266430c0": {
+                "type": "comment",
+                "name": "02 Message fields",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "b76231166c0cdd9f": {
+                "type": "inject",
+                "name": "1. Set email fields",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "df54af73dac48d05": {
+                "type": "azure-email-write",
+                "name": "Send from message fields",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "30de8a804706f74f": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-write/03 Dynamic email.json": {
+        "columns": [80, 280, 520],
+        "nodes": {
+            "4d7848c4cdceff1f": {
+                "type": "comment",
+                "name": "03 Dynamic email",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "e6c51f02102747c6": {
+                "type": "inject",
+                "name": "1. Dynamic email",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "8de1e03296cb6afe": {
+                "type": "azure-email-write",
+                "name": "Dynamic email write",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "6f362b44bff5c858": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "email-write/04 Attachment.json": {
+        "columns": [80, 340, 620],
+        "nodes": {
+            "6fb971cee9ac44a0": {
+                "type": "comment",
+                "name": "04 Attachment",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "5c78f0299d198cc9": {
+                "type": "inject",
+                "name": "1. Send with attachment",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "3d5d318c78a87160": {
+                "type": "azure-email-write",
+                "name": "Dynamic email + attachment",
+                "width": 240,
+                "height": 30,
+                "column": 1
+            },
+            "f1aed5b07b571def": {
+                "type": "debug",
+                "name": "msg.email",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-read/01 Static read.json": {
+        "columns": [80, 320, 540, 760],
+        "nodes": {
+            "8115dfb8a1ff07f5": {
+                "type": "comment",
+                "name": "01 Static read",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "d0451be2bdcb7bea": {
+                "type": "inject",
+                "name": "1. Read settings.json",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "3dfe001131354254": {
+                "type": "azure-file-read",
+                "name": "Read settings.json",
+                "width": 180,
+                "height": 30,
+                "column": 2
+            },
+            "22b80656d746ad45": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "3c795ddf45434da7": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "file-read/02 Dynamic actions.json": {
+        "columns": [80, 300, 540],
+        "nodes": {
+            "96faa939953cf3b1": {
+                "type": "comment",
+                "name": "02 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "4f5bf0af6787c9f5": {
+                "type": "inject",
+                "name": "1. Create sample",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "58e95fa23d29dca3": {
+                "type": "inject",
+                "name": "2. Read + exists",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "abaf890b3f61ec51": {
+                "type": "inject",
+                "name": "3. Get stat",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "ac324873934190b6": {
+                "type": "inject",
+                "name": "4. Check missing file",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "fe6baddb623a8d6d": {
+                "type": "azure-file-read",
+                "name": "Dynamic file operation",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "d0b419a2fdce3612": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            },
+            "796cdc8341bbadc0": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "f49c418953578e77": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-read/03 Custom target.json": {
+        "columns": [80, 320, 540, 800],
+        "nodes": {
+            "b179f4034b8c093d": {
+                "type": "comment",
+                "name": "03 Custom target",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "42fb63ee9778ab97": {
+                "type": "inject",
+                "name": "1. Read settings.json",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "f9a17803377d2a44": {
+                "type": "azure-file-read",
+                "name": "Store under msg.result",
+                "width": 220,
+                "height": 30,
+                "column": 2
+            },
+            "6b59918d9c672222": {
+                "type": "debug",
+                "name": "msg.result",
+                "width": 140,
+                "height": 30,
+                "column": 3
+            },
+            "fb17a1606612ee62": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "file-read/04 Message source.json": {
+        "columns": [80, 300, 520, 820],
+        "nodes": {
+            "e6b91e0e468b074e": {
+                "type": "comment",
+                "name": "04 Message source",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "98eb867cc1da9df2": {
+                "type": "inject",
+                "name": "1. Set msg.filename",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "e5efb4cac2bef62d": {
+                "type": "azure-file-read",
+                "name": "Read path from msg.filename",
+                "width": 260,
+                "height": 30,
+                "column": 2
+            },
+            "faf59b7e4d860272": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "6543fe5739488a85": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "file-transfer/01 Static copy.json": {
+        "columns": [80, 320, 580, 760],
+        "nodes": {
+            "347282ca39135d01": {
+                "type": "comment",
+                "name": "01 Static copy",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "e266b8a24326d03d": {
+                "type": "inject",
+                "name": "1. Copy settings.json",
+                "width": 200,
+                "height": 30,
+                "column": 0
+            },
+            "06098e249b4201bb": {
+                "type": "azure-file-write",
+                "name": "Create copy-source.txt",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "9b336e6bd832b433": {
+                "type": "azure-file-transfer",
+                "name": "Copy source",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "fb0420a3f5a629f7": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "file-transfer/02 Move with setup.json": {
+        "columns": [80, 300, 560, 740],
+        "nodes": {
+            "943a7e0bd67a3672": {
+                "type": "comment",
+                "name": "02 Move with setup",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "ac70276e47883082": {
+                "type": "inject",
+                "name": "1. Create source file",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "23bd14809ce1d340": {
+                "type": "azure-file-write",
+                "name": "Create move-source.txt",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "5fbdda8dcc91abf9": {
+                "type": "azure-file-transfer",
+                "name": "Move source",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            },
+            "e692711ddad292ef": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            }
+        }
+    },
+    "file-transfer/03 Dynamic actions.json": {
+        "columns": [80, 300, 540],
+        "nodes": {
+            "7ce0f217854eaef7": {
+                "type": "comment",
+                "name": "03 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "c9c3be2513366c88": {
+                "type": "inject",
+                "name": "1. Create sample",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "926935f0a9b39706": {
+                "type": "inject",
+                "name": "2. Dynamic copy",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "70f0b90d40bce8dc": {
+                "type": "inject",
+                "name": "3. Dynamic move",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "aed2140f58718aa8": {
+                "type": "inject",
+                "name": "4. Dynamic delete",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "a77127238ec6b8a1": {
+                "type": "azure-file-transfer",
+                "name": "Dynamic file transfer",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "ac86a878cc9326c4": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            },
+            "6524bd7549d8a840": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "6ae921d0df6fc3e9": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-transfer/04 Message paths.json": {
+        "columns": [80, 340, 560, 800],
+        "nodes": {
+            "704177c192630f85": {
+                "type": "comment",
+                "name": "04 Message paths",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "ac68ba6838ea763b": {
+                "type": "inject",
+                "name": "1. Set source + destination",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "4142295adbca0806": {
+                "type": "azure-file-transfer",
+                "name": "Copy paths from msg",
+                "width": 200,
+                "height": 30,
+                "column": 2
+            },
+            "f2add14f077eb288": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "03e5e3e216499cc9": {
+                "type": "azure-file-write",
+                "name": "Create sample file",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            }
+        }
+    },
+    "file-write/01 Static write.json": {
+        "columns": [80, 280, 480, 760],
+        "nodes": {
+            "a6996f8697ade55f": {
+                "type": "comment",
+                "name": "01 Static write",
+                "width": 140,
+                "height": 30,
+                "column": 0
+            },
+            "cc59d40e7cf46a63": {
+                "type": "inject",
+                "name": "1. Write hello.txt",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "4cc78e1f3d0b34ad": {
+                "type": "azure-file-write",
+                "name": "Write hello.txt",
+                "width": 160,
+                "height": 30,
+                "column": 1
+            },
+            "f3838e898d1ddb80": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "de02f399f702ee6e": {
+                "type": "azure-file-read",
+                "name": "Read back written content",
+                "width": 240,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-write/02 Append.json": {
+        "columns": [80, 300, 560, 840],
+        "nodes": {
+            "af6a67103f7da963": {
+                "type": "comment",
+                "name": "02 Append",
+                "width": 120,
+                "height": 30,
+                "column": 0
+            },
+            "48a9547af07967c1": {
+                "type": "inject",
+                "name": "1. Append log line",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "a0f871149114b4e5": {
+                "type": "azure-file-write",
+                "name": "Append application.log",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "b201d397cbea2865": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "ea1852b4c030f194": {
+                "type": "azure-file-read",
+                "name": "Read back written content",
+                "width": 240,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-write/03 Dynamic actions.json": {
+        "columns": [80, 300, 520, 800],
+        "nodes": {
+            "0d92d9b00d46ff62": {
+                "type": "comment",
+                "name": "03 Dynamic actions",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "23f91fcbbdd72ef4": {
+                "type": "inject",
+                "name": "1. Dynamic write",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "b1f5d2ff05bad801": {
+                "type": "inject",
+                "name": "2. Dynamic append",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "2b6cb43a6addfbde": {
+                "type": "azure-file-write",
+                "name": "Dynamic file write",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "9ffd359c2179f7fb": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "249a3d2adc5b5e62": {
+                "type": "azure-file-read",
+                "name": "Read back written content",
+                "width": 240,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "file-write/04 Message target.json": {
+        "columns": [80, 340, 640, 920],
+        "nodes": {
+            "7f5c4d9ac6d28b75": {
+                "type": "comment",
+                "name": "04 Message target",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "765422df8bb0f7ef": {
+                "type": "inject",
+                "name": "1. Set filename + payload",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "89ef699b27254b1a": {
+                "type": "azure-file-write",
+                "name": "Write path from msg.filename",
+                "width": 260,
+                "height": 30,
+                "column": 1
+            },
+            "6096ac06efcc65b7": {
+                "type": "debug",
+                "name": "msg.file",
+                "width": 120,
+                "height": 30,
+                "column": 3
+            },
+            "3ea433ac615bb1d5": {
+                "type": "azure-file-read",
+                "name": "Read back written content",
+                "width": 240,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "foundry-llm/01 Static prompt.json": {
+        "columns": [80, 280, 520],
+        "nodes": {
+            "0e8bea71ef0ea6a3": {
+                "type": "comment",
+                "name": "01 Static prompt",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "f09d58ca5428466c": {
+                "type": "inject",
+                "name": "1. Ask Foundry",
+                "width": 160,
+                "height": 30,
+                "column": 0
+            },
+            "81967fe45121ba35": {
+                "type": "azure-foundry-llm",
+                "name": "Basic Foundry request",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "3e508d8f7297f930": {
+                "type": "debug",
+                "name": "msg.payload",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "foundry-llm/02 Message input and custom output.json": {
+        "columns": [80, 300, 560],
+        "nodes": {
+            "63e259fc14ce228c": {
+                "type": "comment",
+                "name": "02 Message input and custom output",
+                "width": 300,
+                "height": 30,
+                "column": 0
+            },
+            "68254b44619da6a1": {
+                "type": "inject",
+                "name": "1. Set msg.question",
+                "width": 180,
+                "height": 30,
+                "column": 0
+            },
+            "a09dadf655215669": {
+                "type": "azure-foundry-llm",
+                "name": "Question to msg.answer",
+                "width": 220,
+                "height": 30,
+                "column": 1
+            },
+            "0ed7f2ded898a9bd": {
+                "type": "debug",
+                "name": "msg.answer",
+                "width": 140,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "foundry-llm/03 Message configuration.json": {
+        "columns": [80, 360, 580],
+        "nodes": {
+            "a60f8fb55f7fcf50": {
+                "type": "comment",
+                "name": "03 Message configuration",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "fcd7e3c7b4e48489": {
+                "type": "inject",
+                "name": "1. Set request configuration",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "4a56d8a0ad783301": {
+                "type": "azure-foundry-llm",
+                "name": "Config from msg",
+                "width": 180,
+                "height": 30,
+                "column": 1
+            },
+            "87860be352585afc": {
+                "type": "debug",
+                "name": "msg",
+                "width": 100,
+                "height": 30,
+                "column": 2
+            }
+        }
+    },
+    "foundry-llm/04 API key and full response.json": {
+        "columns": [80, 340, 580],
+        "nodes": {
+            "8bb5ecabe4110a92": {
+                "type": "comment",
+                "name": "04 API key and full response",
+                "width": 240,
+                "height": 30,
+                "column": 0
+            },
+            "e857636fa0231572": {
+                "type": "inject",
+                "name": "1. Request full response",
+                "width": 220,
+                "height": 30,
+                "column": 0
+            },
+            "8ce5fb745656e42e": {
+                "type": "azure-foundry-llm",
+                "name": "Full Foundry response",
+                "width": 200,
+                "height": 30,
+                "column": 1
+            },
+            "fbb99e2e10c9b3f0": {
+                "type": "debug",
+                "name": "msg",
+                "width": 100,
+                "height": 30,
+                "column": 2
+            }
+        }
+    }
+}

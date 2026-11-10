@@ -2,9 +2,9 @@
     {
         "id": "196161d23cece2f3",
         "type": "comment",
-        "name": "directory-transfer — 03 Dynamic actions",
+        "name": "03 Dynamic actions",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-transfer-03 from the share.\n\nCopies/moves a directory tree. Use an unused destination or remove the previous example folder before repeating a move.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -18,13 +18,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "a5996c6374d87228"
-            ]
-        ],
-        "x": 180,
-        "y": 140
+        "wires": [["a5996c6374d87228"]],
+        "x": 160,
+        "y": 80
     },
     {
         "id": "7ea1e2431e6083d7",
@@ -39,7 +35,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "7ea1e2431e6083d7",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "d7ca68a5aa33a29f",
@@ -57,13 +54,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 260,
-        "wires": [
-            [
-                "89f34c98683ec9e5"
-            ]
-        ]
+        "x": 160,
+        "y": 140,
+        "wires": [["89f34c98683ec9e5"]]
     },
     {
         "id": "2a07c13e7f207310",
@@ -81,13 +74,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 380,
-        "wires": [
-            [
-                "89f34c98683ec9e5"
-            ]
-        ]
+        "x": 160,
+        "y": 200,
+        "wires": [["89f34c98683ec9e5"]]
     },
     {
         "id": "89f34c98683ec9e5",
@@ -103,13 +92,12 @@
         "destination": "",
         "destinationType": "str",
         "recursive": true,
-        "x": 480,
-        "y": 260,
-        "wires": [
-            [
-                "769af62318257316"
-            ]
-        ]
+        "x": 400,
+        "y": 140,
+        "wires": [["769af62318257316"]],
+        "target": "file",
+        "targetType": "msg",
+        "maxDepth": 64
     },
     {
         "id": "769af62318257316",
@@ -123,8 +111,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 260,
+        "x": 620,
+        "y": 140,
         "wires": []
     },
     {
@@ -141,13 +129,11 @@
         "property": "setupResult",
         "propertyType": "msg",
         "recursive": true,
-        "wires": [
-            [
-                "cc44b427655e2fb0"
-            ]
-        ],
-        "x": 480,
-        "y": 140
+        "wires": [["cc44b427655e2fb0"]],
+        "x": 380,
+        "y": 80,
+        "maxItems": 100000,
+        "maxDepth": 64
     },
     {
         "id": "cc44b427655e2fb0",
@@ -160,7 +146,7 @@
         "complete": "setupResult",
         "targetType": "msg",
         "wires": [],
-        "x": 780,
-        "y": 140
+        "x": 650,
+        "y": 80
     }
 ]

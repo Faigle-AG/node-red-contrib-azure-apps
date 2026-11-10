@@ -61,6 +61,13 @@
                 },
             },
             attachmentsType: { value: 'msg' },
+            target: {
+                value: 'email',
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('targetType').call(this, v);
+                },
+            },
+            targetType: { value: 'msg' },
             timeoutMs: {
                 value: 120000,
                 validate: function (v) {
@@ -83,6 +90,18 @@
             return this.name || 'email - write';
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
+            $('#node-input-target').typedInput({
+                default: 'msg',
+                types: ['msg', 'flow', 'global'],
+                typeField: $('#node-input-targetType'),
+            });
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -103,7 +122,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -215,41 +239,54 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
             <div class="form-row">
-                <label for="node-input-timeoutMs">
-                    <i class="fa fa-clock-o"></i>
-                    Timeout (ms)
+                <label for="node-input-target">
+                    <i class="fa fa-sign-out"></i>
+                    Target
                 </label>
-                <input
-                    type="number"
-                    id="node-input-timeoutMs"
-                    min="0"
-                    step="1000"
-                    placeholder="120000 (0 = no limit)"
-                />
+                <input type="text" id="node-input-target" placeholder="Empty: no result output" />
+                <input type="hidden" id="node-input-targetType" />
             </div>
+        </fieldset>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-timeoutMs">
+                        <i class="fa fa-clock-o"></i>
+                        Timeout (ms)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-timeoutMs"
+                        min="0"
+                        step="1000"
+                        placeholder="120000 (0 = no limit)"
+                    />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="16 (0 = no limit)"
-                />
+                <div class="form-row">
+                    <label for="node-input-maxResponseSize">
+                        <i class="fa fa-download"></i>
+                        Max Response (MiB)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-maxResponseSize"
+                        min="0"
+                        step="1"
+                        placeholder="16 (0 = no limit)"
+                    />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -299,14 +336,7 @@ Sends an email from an Azure user's mailbox through Microsoft Graph using the se
 
 ### Outputs
 
-- **msg.email** _object_ \
-  The object containing the event details.
-
-  - **msg.email.action** _string_ \
-    The action performed (`write`).
-
-  - **msg.email.status** _string_ \
-    The status of the operation (`sent`).
+The optional **Target** (`msg`, `flow` or `global`) receives the complete `{ action: "write", success: true, status: "sent", userId, to, subject, attachmentsCount }` object. Existing object fields at that destination are retained; unrelated incoming fields remain unchanged. New nodes suggest `email` in `msg`; explicitly select it to retain the previous metadata location. Blank or unconfigured still sends the email and forwards the input without result writes. Normal errors are always reported.
 
 ### Advanced
 

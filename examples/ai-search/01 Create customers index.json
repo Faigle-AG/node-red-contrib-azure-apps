@@ -2,9 +2,9 @@
     {
         "id": "beeb2a763b6e8f7a",
         "type": "comment",
-        "name": "ai-search — 01 Create customers index",
+        "name": "01 Create customers index",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nCreates/updates the example index. Run this before examples 02–06. Cleanup: delete the index in Azure after testing.",
-        "x": 300,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "04d34dac34e121ae"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["04d34dac34e121ae"]]
     },
     {
         "id": "04d34dac34e121ae",
@@ -56,13 +52,12 @@
         "output": "indexResult",
         "outputType": "msg",
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "d9568e68ec52f973"
-            ]
-        ]
+        "x": 450,
+        "y": 80,
+        "wires": [["d9568e68ec52f973"]],
+        "metadataTarget": "azureSearchIndex",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "d9568e68ec52f973",
@@ -76,8 +71,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 670,
+        "y": 80,
         "wires": []
     }
 ]

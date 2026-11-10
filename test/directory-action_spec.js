@@ -14,6 +14,8 @@ describe('azure-directory-action node', function () {
     const load = (nodeConfig) =>
         loadOnFakeShare(helper, service, [directoryActionNode], {
             type: 'azure-directory-action',
+            property: 'file',
+            propertyType: 'msg',
             ...nodeConfig,
         });
 
@@ -30,12 +32,14 @@ describe('azure-directory-action node', function () {
         helper.stopServer(done);
     });
 
-    it('lists into msg.file.content by default with metadata objects', async function () {
+    it('lists complete metadata into the selected msg.file object', async function () {
         await load({ action: 'list', source: 'docs' });
 
         const result = await trigger(helper, 'n1', 'out', { file: { keep: 1 } });
 
-        const content = result.msg.file.content;
+        const content = result.msg.file;
+        assert.equal(content.action, 'list');
+        assert.equal(content.success, true);
         assert.equal(content.filetype, 'directory');
         assert.equal(content.path, 'docs');
         assert.equal(content.keep, 1);
@@ -46,7 +50,7 @@ describe('azure-directory-action node', function () {
                 ['directory', 'docs/sub', 'sub'],
             ],
         );
-        assert.equal(result.msg.file.path, undefined, 'list does not assign msg.file metadata');
+        assert.equal(result.msg.file.content, undefined, 'list has no separate nested result');
         assert.equal(lastStatusText(result), 'Listed 2 items');
     });
 
@@ -55,9 +59,9 @@ describe('azure-directory-action node', function () {
 
         const result = await trigger(helper, 'n1', 'out', {});
 
-        assert.equal(result.msg.file.content.path, '');
+        assert.equal(result.msg.file.path, '');
         assert.deepEqual(
-            result.msg.file.content.contents.map((item) => item.path),
+            result.msg.file.contents.map((item) => item.path),
             ['docs'],
         );
     });
@@ -80,14 +84,15 @@ describe('azure-directory-action node', function () {
         assert.equal(lastStatusText(result), 'ResourceNotFound');
     });
 
-    it('creates nested directories recursively by default and sets the result to true', async function () {
+    it('creates nested directories recursively by default and reports success in the result object', async function () {
         await load({ action: 'create', source: 'new/a/b' });
 
         const result = await trigger(helper, 'n1', 'out', {});
 
         assert.ok(share.dirs.has('new/a/b'));
         assert.equal(result.msg.file.path, 'new/a/b');
-        assert.equal(result.msg.file.content, true);
+        assert.equal(result.msg.file.action, 'create');
+        assert.equal(result.msg.file.success, true);
         assert.equal(lastStatusText(result), 'Created b');
     });
 
@@ -107,7 +112,7 @@ describe('azure-directory-action node', function () {
         assert.equal(share.dirs.has('docs'), false);
         assert.equal(share.files.has('docs/a.txt'), false);
         assert.equal(result.msg.file.deleted, true);
-        assert.equal(result.msg.file.content, true);
+        assert.equal(result.msg.file.success, true);
         assert.equal(lastStatusText(result), 'Deleted docs');
     });
 
@@ -117,7 +122,7 @@ describe('azure-directory-action node', function () {
         const result = await trigger(helper, 'n1', 'out', {});
 
         assert.equal(result.msg.file.deleted, false);
-        assert.equal(result.msg.file.content, true);
+        assert.equal(result.msg.file.success, true);
         assert.equal(lastStatusText(result), 'Not found nope');
     });
 

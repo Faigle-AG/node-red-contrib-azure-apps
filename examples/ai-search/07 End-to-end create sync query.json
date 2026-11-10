@@ -2,9 +2,9 @@
     {
         "id": "3c3e6e28fea2dcea",
         "type": "comment",
-        "name": "ai-search — 07 End-to-end create sync query",
+        "name": "07 End-to-end create sync query",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nClick 1 to create the index and upsert the documents. After sync succeeds, click 2 to query. Search indexing is asynchronous; retry 2 if the result is initially empty. Cleanup: delete the example index in Azure.",
-        "x": 300,
+        "x": 210,
         "y": 40,
         "wires": []
     },
@@ -41,13 +41,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "fb2d2c28d81a6fb9"
-            ]
-        ]
+        "x": 220,
+        "y": 80,
+        "wires": [["fb2d2c28d81a6fb9"]]
     },
     {
         "id": "fb2d2c28d81a6fb9",
@@ -66,13 +62,12 @@
         "output": "indexResult",
         "outputType": "msg",
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "090d444f80d1f1db"
-            ]
-        ]
+        "x": 510,
+        "y": 80,
+        "wires": [["090d444f80d1f1db"]],
+        "metadataTarget": "azureSearchIndex",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "090d444f80d1f1db",
@@ -92,14 +87,13 @@
         "outputType": "msg",
         "outputMode": "summary",
         "enableLogging": false,
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "9815f6a49799f9a0"
-            ]
-        ],
-        "config": "eb94ec17144adc18"
+        "x": 750,
+        "y": 80,
+        "wires": [["9815f6a49799f9a0"]],
+        "config": "eb94ec17144adc18",
+        "metadataTarget": "azureSearchSync",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "0061220c25e18ca6",
@@ -128,13 +122,9 @@
         "outputMode": "documents",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 480,
-        "y": 260,
-        "wires": [
-            [
-                "707c02f8688fd0f2"
-            ]
-        ],
+        "x": 500,
+        "y": 140,
+        "wires": [["707c02f8688fd0f2"]],
         "querySyntaxType": "str",
         "searchModeType": "str",
         "searchFieldsType": "str",
@@ -146,7 +136,10 @@
         "semanticConfigurationType": "str",
         "outputModeType": "str",
         "timeoutMsType": "num",
-        "enableLoggingType": "bool"
+        "enableLoggingType": "bool",
+        "metadataTarget": "azureSearch",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 100
     },
     {
         "id": "707c02f8688fd0f2",
@@ -160,8 +153,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 260,
+        "x": 970,
+        "y": 140,
         "wires": []
     },
     {
@@ -175,8 +168,8 @@
         "complete": "syncResult",
         "targetType": "msg",
         "wires": [],
-        "x": 1080,
-        "y": 140
+        "x": 960,
+        "y": 80
     },
     {
         "id": "ac6fab5845ab4d5c",
@@ -194,12 +187,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "0061220c25e18ca6"
-            ]
-        ],
+        "wires": [["0061220c25e18ca6"]],
         "x": 180,
-        "y": 260
+        "y": 140
     }
 ]

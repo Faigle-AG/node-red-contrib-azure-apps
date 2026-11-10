@@ -2,9 +2,9 @@
     {
         "id": "azwatch-help",
         "type": "comment",
-        "name": "Watch a disposable Azure file share",
+        "name": "01 Watch a disposable Azure file share",
         "info": "Create a disposable share named node-red-examples, set the Connection endpoint and SAS credential, then deploy. Polling starts immediately and incurs service requests. Wait for Listening; click Write, Append and Delete at least three seconds apart. Upper Debug shows add/change/delete in msg.watchEvent. Only watch-sample.txt is changed. Disable/delete the watcher to stop polling; delete the sample file/share after testing.",
-        "x": 300,
+        "x": 230,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "azwatch-auth",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "azwatch-watch",
@@ -46,13 +47,10 @@
         "ignoreInitial": true,
         "ignoredFiles": "",
         "ignoredFilesType": "re",
-        "x": 200,
-        "y": 140,
-        "wires": [
-            [
-                "azwatch-debug"
-            ]
-        ]
+        "x": 180,
+        "y": 80,
+        "wires": [["azwatch-debug"]],
+        "maxItems": 10000
     },
     {
         "id": "azwatch-debug",
@@ -65,8 +63,8 @@
         "complete": "watchEvent",
         "targetType": "msg",
         "wires": [],
-        "x": 800,
-        "y": 140
+        "x": 610,
+        "y": 80
     },
     {
         "id": "azwatch-button-0",
@@ -78,13 +76,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "azwatch-write"
-            ]
-        ],
-        "x": 180,
-        "y": 260
+        "wires": [["azwatch-write"]],
+        "x": 130,
+        "y": 140
     },
     {
         "id": "azwatch-write",
@@ -100,13 +94,11 @@
         "data": "Hello from Node-RED!\n",
         "dataType": "str",
         "createDir": true,
-        "wires": [
-            [
-                "azwatch-result"
-            ]
-        ],
-        "x": 500,
-        "y": 260
+        "wires": [["azwatch-result"]],
+        "x": 390,
+        "y": 140,
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "azwatch-button-1",
@@ -118,13 +110,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "azwatch-append"
-            ]
-        ],
-        "x": 180,
-        "y": 380
+        "wires": [["azwatch-append"]],
+        "x": 140,
+        "y": 200
     },
     {
         "id": "azwatch-append",
@@ -140,13 +128,11 @@
         "data": "Hello from Node-RED!\n",
         "dataType": "str",
         "createDir": true,
-        "wires": [
-            [
-                "azwatch-result"
-            ]
-        ],
-        "x": 500,
-        "y": 380
+        "wires": [["azwatch-result"]],
+        "x": 400,
+        "y": 200,
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "azwatch-button-2",
@@ -158,13 +144,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "azwatch-delete"
-            ]
-        ],
-        "x": 180,
-        "y": 500
+        "wires": [["azwatch-delete"]],
+        "x": 140,
+        "y": 260
     },
     {
         "id": "azwatch-delete",
@@ -180,13 +162,11 @@
         "destination": "",
         "destinationType": "str",
         "createDir": false,
-        "wires": [
-            [
-                "azwatch-result"
-            ]
-        ],
-        "x": 500,
-        "y": 500
+        "wires": [["azwatch-result"]],
+        "x": 400,
+        "y": 260,
+        "target": "file",
+        "targetType": "msg"
     },
     {
         "id": "azwatch-result",
@@ -199,7 +179,7 @@
         "complete": "file",
         "targetType": "msg",
         "wires": [],
-        "x": 800,
-        "y": 380
+        "x": 580,
+        "y": 200
     }
 ]

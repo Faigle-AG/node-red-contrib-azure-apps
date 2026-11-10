@@ -60,6 +60,13 @@
                 },
             },
             destinationType: { value: 'str' },
+            target: {
+                value: 'file',
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('targetType').call(this, v);
+                },
+            },
+            targetType: { value: 'msg' },
             createDir: { value: true },
             baseDirectory: {
                 value: '',
@@ -90,6 +97,18 @@
             );
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
+            $('#node-input-target').typedInput({
+                default: 'msg',
+                types: ['msg', 'flow', 'global'],
+                typeField: $('#node-input-targetType'),
+            });
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -110,7 +129,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -243,25 +267,38 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
             <div class="form-row">
-                <label for="node-input-baseDirectory">
-                    <i class="fa fa-folder-o"></i>
-                    Base directory
+                <label for="node-input-target">
+                    <i class="fa fa-arrow-right"></i>
+                    Target
                 </label>
-                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                <input type="text" id="node-input-target" placeholder="Empty: no result output" />
+                <input type="hidden" id="node-input-targetType" />
             </div>
+        </fieldset>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-baseDirectory">
+                        <i class="fa fa-folder-o"></i>
+                        Base directory
+                    </label>
+                    <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                </div>
 
-            <div class="form-tips">
-                Base directory confines paths from msg; empty allows the whole share.
+                <div class="form-tips">
+                    Base directory confines paths from msg; empty allows the whole share.
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -293,7 +330,7 @@ msg.file = {
 
 ### Output
 
-`msg.file` contains `filetype`, `action`, `source`, `destination`, `path`, and normalized path metadata.
+The optional **Target** selects a `msg`, `flow`, or `global` property for `filetype`, `action`, `success: true`, `source`, `destination`, `path`, normalized path metadata, and (for Delete) `deleted`. New nodes suggest `file` in `msg`; select it explicitly to retain the previous location. Blank or unconfigured suppresses result writes while the operation still runs. No unrelated incoming properties are implicitly updated.
 
 ### Errors
 
@@ -302,7 +339,7 @@ Failures go to Catch nodes as `msg.error`, with `msg.error.code` when available;
 - `AZURE_CONFIG_MISSING`, `SHARE_NAME_MISSING`, `FILE_MISSING`, `INVALID_ACTION`, `SOURCE_PATH_MISSING`, `DESTINATION_PATH_MISSING`, `PATH_MISSING`, `INVALID_PATH`: invalid configuration or request.
 - Azure SDK codes such as `ResourceNotFound` for a missing copy/move source.
 
-**delete** of a missing file succeeds with `msg.file.deleted = false`. When source and destination are the same, no storage call is made.
+**delete** of a missing file succeeds with `deleted: false` in the selected result. When source and destination are the same, no storage call is made.
 
 ### Example
 

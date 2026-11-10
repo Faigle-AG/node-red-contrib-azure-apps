@@ -2,9 +2,9 @@
     {
         "id": "347282ca39135d01",
         "type": "comment",
-        "name": "file-transfer — 01 Static copy",
+        "name": "01 Static copy",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-transfer-01 from the share.\n\nCopy preserves the source; move removes it. For dynamic operations, createDir belongs in msg.file.",
-        "x": 300,
+        "x": 150,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "fad45c7c7aaf8d73",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "e266b8a24326d03d",
@@ -40,12 +41,8 @@
         "payload": "Temporary Azure file to move",
         "payloadType": "str",
         "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "06098e249b4201bb"
-            ]
-        ]
+        "y": 80,
+        "wires": [["06098e249b4201bb"]]
     },
     {
         "id": "06098e249b4201bb",
@@ -61,13 +58,11 @@
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "9b336e6bd832b433"
-            ]
-        ]
+        "x": 430,
+        "y": 80,
+        "wires": [["9b336e6bd832b433"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "9b336e6bd832b433",
@@ -83,13 +78,11 @@
         "destination": "node-red-examples/file-transfer-01/copied.txt",
         "destinationType": "str",
         "createDir": true,
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "fb0420a3f5a629f7"
-            ]
-        ]
+        "x": 650,
+        "y": 80,
+        "wires": [["fb0420a3f5a629f7"]],
+        "target": "file",
+        "targetType": "msg"
     },
     {
         "id": "fb0420a3f5a629f7",
@@ -103,8 +96,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 820,
+        "y": 80,
         "wires": []
     }
 ]

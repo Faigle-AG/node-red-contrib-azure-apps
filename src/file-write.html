@@ -58,6 +58,13 @@
                 },
             },
             dataType: { value: 'msg' },
+            output: {
+                value: 'file',
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('outputType').call(this, v);
+                },
+            },
+            outputType: { value: 'msg' },
             createDir: { value: true },
             baseDirectory: {
                 value: '',
@@ -88,6 +95,18 @@
             );
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
+            $('#node-input-output').typedInput({
+                default: 'msg',
+                types: ['msg', 'flow', 'global'],
+                typeField: $('#node-input-outputType'),
+            });
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -108,7 +127,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -233,25 +257,38 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
             <div class="form-row">
-                <label for="node-input-baseDirectory">
-                    <i class="fa fa-folder-o"></i>
-                    Base directory
+                <label for="node-input-output">
+                    <i class="fa fa-arrow-right"></i>
+                    Target
                 </label>
-                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                <input type="text" id="node-input-output" placeholder="Empty: no result output" />
+                <input type="hidden" id="node-input-outputType" />
             </div>
+        </fieldset>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-baseDirectory">
+                        <i class="fa fa-folder-o"></i>
+                        Base directory
+                    </label>
+                    <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                </div>
 
-            <div class="form-tips">
-                Base directory confines paths from msg; empty allows the whole share.
+                <div class="form-tips">
+                    Base directory confines paths from msg; empty allows the whole share.
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -283,7 +320,9 @@ msg.file = {
 
 ### Output
 
-The node preserves the input message and merges Azure file path metadata into `msg.file`.
+The optional Output **Target** selects a `msg`, `flow`, or `global` property for the complete result: file path metadata, `action`, and `success: true`. New nodes suggest `file` in `msg`; select it explicitly to retain the previous location. Blank or unconfigured suppresses result writes but still writes/appends the file and forwards the input message unchanged. Other incoming properties are never implicitly updated.
+
+The saved `target`/`targetType` fields still select the filesystem destination; result routing uses `output`/`outputType`.
 
 ### Errors
 

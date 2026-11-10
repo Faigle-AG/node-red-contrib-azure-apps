@@ -2,9 +2,9 @@
     {
         "id": "a10eb88a9a72b80c",
         "type": "comment",
-        "name": "directory-transfer — 01 Static copy",
+        "name": "01 Static copy",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-transfer-01 from the share.\n\nCopies/moves a directory tree. Use an unused destination or remove the previous example folder before repeating a move.",
-        "x": 300,
+        "x": 150,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "f53cba4806eab488",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "f212bf291c85b4b0",
@@ -34,12 +35,8 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "fdd0b35a80be3059"
-            ]
-        ]
+        "y": 80,
+        "wires": [["fdd0b35a80be3059"]]
     },
     {
         "id": "fdd0b35a80be3059",
@@ -55,13 +52,11 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "a841ee4ee4502c57"
-            ]
-        ]
+        "x": 420,
+        "y": 80,
+        "wires": [["a841ee4ee4502c57"]],
+        "maxItems": 100000,
+        "maxDepth": 64
     },
     {
         "id": "a841ee4ee4502c57",
@@ -77,13 +72,11 @@
         "data": "Example file for the directory copy",
         "dataType": "str",
         "createDir": true,
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "5dce59fed9c1ac05"
-            ]
-        ]
+        "x": 650,
+        "y": 80,
+        "wires": [["5dce59fed9c1ac05"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "5dce59fed9c1ac05",
@@ -99,13 +92,12 @@
         "destination": "node-red-examples/directory-transfer-01/copied-source",
         "destinationType": "str",
         "recursive": true,
-        "x": 1080,
-        "y": 140,
-        "wires": [
-            [
-                "f80dda5cfe0ab645"
-            ]
-        ]
+        "x": 880,
+        "y": 80,
+        "wires": [["f80dda5cfe0ab645"]],
+        "target": "file",
+        "targetType": "msg",
+        "maxDepth": 64
     },
     {
         "id": "f80dda5cfe0ab645",
@@ -119,8 +111,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1380,
-        "y": 140,
+        "x": 1080,
+        "y": 80,
         "wires": []
     }
 ]

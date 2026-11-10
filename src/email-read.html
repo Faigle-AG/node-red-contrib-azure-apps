@@ -27,8 +27,9 @@
             downloadAttachments: { value: true },
             output: {
                 value: 'emails',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('outputType').call(this, v);
+                },
             },
             outputType: { value: 'msg' },
             timeoutMs: {
@@ -47,6 +48,13 @@
             },
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -67,7 +75,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -254,46 +267,48 @@
                     <i class="fa fa-sign-out"></i>
                     Target
                 </label>
-                <input type="text" id="node-input-output" />
+                <input type="text" id="node-input-output" placeholder="Empty: no result output" />
                 <input type="hidden" id="node-input-outputType" />
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
-            <div class="form-row">
-                <label for="node-input-timeoutMs">
-                    <i class="fa fa-clock-o"></i>
-                    Timeout (ms)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-timeoutMs"
-                    min="0"
-                    step="1000"
-                    placeholder="120000 (0 = no limit)"
-                />
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-timeoutMs">
+                        <i class="fa fa-clock-o"></i>
+                        Timeout (ms)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-timeoutMs"
+                        min="0"
+                        step="1000"
+                        placeholder="120000 (0 = no limit)"
+                    />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="100 (0 = no limit)"
-                />
+                <div class="form-row">
+                    <label for="node-input-maxResponseSize">
+                        <i class="fa fa-download"></i>
+                        Max Response (MiB)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-maxResponseSize"
+                        min="0"
+                        step="1"
+                        placeholder="100 (0 = no limit)"
+                    />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -319,8 +334,8 @@ Reads emails from an Azure user's selected Microsoft Graph mail folder using the
 - **Include Attachments** _boolean_ \
   If checked, requests the Graph API to expand and include file attachments in the response.
 
-- **Output to** _msg | flow | global_ \
-  The destination property where the retrieved array of emails will be stored.
+- **Target** _msg | flow | global_ \
+  Optional destination for the complete result object, including the email array in `list`. New nodes suggest `emails` in `msg`. Blank or unconfigured performs the read and forwards the input without writing results. No additional `msg.email` metadata is written; explicitly select your required destination when migrating.
 
 ---
 
@@ -343,20 +358,7 @@ Reads emails from an Azure user's selected Microsoft Graph mail folder using the
 
 ### Outputs
 
-- **msg.email** _object_ \
-  The object containing the event details.
-
-  - **msg.email.action** _string_ \
-    The action performed (`read`).
-
-  - **msg.email.folderId** _string_ \
-    The Microsoft Graph ID of the folder that was read.
-
-  - **msg.email.folderName** _string_ \
-    The configured folder display name or path.
-
-  - **msg.email.count** _number_ \
-    The number of emails retrieved.
+The selected Target receives `{ action: "read", userId, folderId, folderName, count, list }`. `list` contains the retrieved messages (an empty array for an empty folder); `count` is its length. Unrelated incoming fields remain unchanged.
 
 ### Advanced
 

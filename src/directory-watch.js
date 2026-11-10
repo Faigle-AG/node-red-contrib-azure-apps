@@ -12,6 +12,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/storage-safety');
     const { createError, getDirectoryClient, getFileClient } = safety;
 
@@ -63,7 +64,7 @@ module.exports = function (RED) {
         this.shareNameType = config.shareNameType || 'str';
         this.source = config.source || '';
         this.sourceType = config.sourceType || 'str';
-        this.target = config.target || 'file';
+        this.target = targetValue(config.target);
         this.targetType = config.targetType || 'msg';
         this.depth = Math.max(0, parseInt(config.depth, 10) || 0);
         this.pollInterval = Math.max(250, parseInt(config.pollInterval, 10) || 5000);
@@ -73,7 +74,8 @@ module.exports = function (RED) {
         this.filterFiles = config.filterFiles !== false;
         this.filterDirs = config.filterDirs === true;
         this.awaitWriteFinish = config.awaitWriteFinish !== false;
-        this.stabilityThreshold = Math.max(0, parseInt(config.stabilityThreshold, 10) || 2000);
+        const threshold = parseInt(config.stabilityThreshold, 10);
+        this.stabilityThreshold = Number.isFinite(threshold) ? Math.max(0, threshold) : 2000;
         this.ignoreInitial = config.ignoreInitial === true;
         this.ignoredFiles = config.ignoredFiles || false;
         this.maxItems = config.maxItems;
@@ -137,7 +139,9 @@ module.exports = function (RED) {
                 ...createFileData(node.resolvedSource, entry.path, entry.filetype, entry.stats),
             };
 
-            await node.setTypedProperty(node.target, node.targetType, msg, file);
+            await writeTarget(node, node.target, node.targetType, msg, file, {
+                isClosing: () => stopped,
+            });
             if (stopped) return;
             node.status.succeeded(`${eventType} ${entry.filetype} ${entry.base}`, {
                 next: () => node.status.waiting('Listening...'),
@@ -569,9 +573,7 @@ module.exports = function (RED) {
                         'INVALID_CONFIGURATION',
                     );
                 }
-                if (!TYPES.target.includes(node.targetType)) {
-                    throw createError(`Unsupported target property type: ${node.targetType}`);
-                }
+                validateTarget(node.target, node.targetType);
                 const ignoredFilesType = config.ignoredFilesType || 're';
                 if (node.ignoredFiles && !TYPES.ignoredFiles.includes(ignoredFilesType)) {
                     throw createError(

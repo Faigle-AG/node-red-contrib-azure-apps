@@ -8,7 +8,7 @@ const MIB = 1024 * 1024;
 // Defaults of the configurable limits. 0 always means "no limit".
 const DEFAULTS = {
     timeoutMs: 300000, // per storage request (file-config)
-    maxFileSize: 100, // MiB per read (file-read)
+    maxFileSize: 16, // MiB per read (file-read)
     maxWatchItems: 10000, // entries per poll (directory-watch)
     maxListItems: 100000, // entries per list (directory-action)
     maxDepth: 64, // directory levels below the start of a recursive delete or copy

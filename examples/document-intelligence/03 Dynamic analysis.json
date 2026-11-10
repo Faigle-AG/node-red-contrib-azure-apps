@@ -2,9 +2,9 @@
     {
         "id": "7d3bc4c978c193e9",
         "type": "comment",
-        "name": "document-intelligence — 03 Dynamic analysis",
+        "name": "03 Dynamic analysis",
         "info": "Set Endpoint to your Document Intelligence resource and enter its API key in Connection. Deploy and click Inject. One billed analysis per click; use only non-sensitive sample documents. Debug contains analyzeResult (including content/pages), not raw PDF bytes. No storage share is needed.\n\nThe public sample PDF URL must be reachable by Azure. You can replace it with your own test URL. Dynamic mode reads msg.document; Endpoint and Target remain configured.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "dc47a3cc1191efb5"
-            ]
-        ]
+        "x": 210,
+        "y": 80,
+        "wires": [["dc47a3cc1191efb5"]]
     },
     {
         "id": "dc47a3cc1191efb5",
@@ -60,14 +56,14 @@
         "outputOptions": "",
         "output": "analysis",
         "outputType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "42d7ce6318797708"
-            ]
-        ],
-        "endpointType": "str"
+        "x": 500,
+        "y": 80,
+        "wires": [["42d7ce6318797708"]],
+        "endpointType": "str",
+        "timeoutMs": 120000,
+        "analysisTimeoutMs": 600000,
+        "maxPolls": 600,
+        "maxResponseSize": 100
     },
     {
         "id": "42d7ce6318797708",
@@ -81,8 +77,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 730,
+        "y": 80,
         "wires": []
     }
 ]

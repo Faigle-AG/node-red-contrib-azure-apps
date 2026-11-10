@@ -136,6 +136,8 @@ const AI_EMAIL_ADVANCED = {
             'enableLogging',
             'output',
             'outputType',
+            'metadataTarget',
+            'metadataTargetType',
         ],
         { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(16) },
     ],
@@ -178,6 +180,8 @@ const AI_EMAIL_ADVANCED = {
             'outputModeType',
             'output',
             'outputType',
+            'metadataTarget',
+            'metadataTargetType',
         ],
         { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(100) },
     ],
@@ -200,6 +204,8 @@ const AI_EMAIL_ADVANCED = {
             'outputMode',
             'output',
             'outputType',
+            'metadataTarget',
+            'metadataTargetType',
         ],
         { allowedHosts: HOSTS, allowedHostsOnly: HOSTS_ONLY, maxResponseSize: MIB(16) },
     ],
@@ -265,6 +271,8 @@ const AI_EMAIL_ADVANCED = {
             'outputMode',
             'output',
             'outputType',
+            'metadataTarget',
+            'metadataTargetType',
             'includeRawResponse',
             'enableLogging',
         ],
@@ -307,6 +315,8 @@ const AI_EMAIL_ADVANCED = {
             'destinationId',
             'loadFolders',
             'destinationName',
+            'target',
+            'targetType',
         ],
         { timeoutMs: REQUEST_MS, maxResponseSize: MIB(16) },
     ],
@@ -324,6 +334,8 @@ const AI_EMAIL_ADVANCED = {
             'bodyType',
             'attachments',
             'attachmentsType',
+            'target',
+            'targetType',
         ],
         { timeoutMs: REQUEST_MS, maxResponseSize: MIB(16) },
     ],
@@ -383,6 +395,8 @@ const STORAGE_ADVANCED = {
             'data',
             'dataType',
             'createDir',
+            'output',
+            'outputType',
         ],
         { baseDirectory: BASE_DIRECTORY },
     ],
@@ -400,6 +414,8 @@ const STORAGE_ADVANCED = {
             'destination',
             'destinationType',
             'createDir',
+            'target',
+            'targetType',
         ],
         { baseDirectory: BASE_DIRECTORY },
     ],
@@ -438,6 +454,8 @@ const STORAGE_ADVANCED = {
             'destination',
             'destinationType',
             'recursive',
+            'target',
+            'targetType',
         ],
         { baseDirectory: BASE_DIRECTORY, maxDepth: COUNT(safety.DEFAULTS.maxDepth) },
     ],
@@ -507,7 +525,7 @@ function advancedSuite(table) {
             const { defaults } = editor.definitions.get(type);
             const prefix = type.endsWith('-config') ? 'node-config-' : 'node-';
 
-            it('keeps the pre-fix fields in the main dialog and the new options in the collapsed Advanced section', function () {
+            it('keeps operation/output fields in the main dialog and security options in collapsed Advanced', function () {
                 const parts = layout(html, prefix);
                 assert.deepEqual(parts.mainFields, mainFields);
                 assert.deepEqual(parts.advancedFields, Object.keys(options));
@@ -520,7 +538,11 @@ function advancedSuite(table) {
                     /Warning|form-tips|Security:|<legend>(Security|Limits)<\/legend>/,
                     'no warning rows or security fieldsets in the main dialog',
                 );
-                assert.match(parts.after, /^\s*<\/div>\s*$/, 'Advanced is the last section');
+                assert.match(
+                    parts.after,
+                    /^\s*<\/fieldset>\s*<\/div>\s*$/,
+                    'Advanced is the last fieldset',
+                );
                 const help = html.slice(html.indexOf('data-help-name='));
                 assert.equal(
                     help.match(/^### Advanced$/gm)?.length,
@@ -604,7 +626,7 @@ describe('azure editors: storage options (SEC-AZST)', function () {
     it('the storage editor defaults are the documented runtime defaults', function () {
         assert.deepEqual(safety.DEFAULTS, {
             timeoutMs: 300000,
-            maxFileSize: 100,
+            maxFileSize: 16,
             maxWatchItems: 10000,
             maxListItems: 100000,
             maxDepth: 64,

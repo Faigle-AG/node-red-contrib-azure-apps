@@ -2,9 +2,9 @@
     {
         "id": "a60f8fb55f7fcf50",
         "type": "comment",
-        "name": "foundry-llm — 03 Message configuration",
+        "name": "03 Message configuration",
         "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nEndpoint, Model and Instructions are read from message properties. Edit the Inject values before running. The endpoint receives the credential, so an endpoint from msg is accepted only on Azure OpenAI/Foundry hosts (*.openai.azure.com, *.services.ai.azure.com, *.cognitiveservices.azure.com and their sovereign-cloud equivalents) or on hosts added under Allowed Hosts on the node.",
-        "x": 300,
+        "x": 190,
         "y": 40,
         "wires": []
     },
@@ -46,13 +46,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "4a56d8a0ad783301"
-            ]
-        ]
+        "x": 200,
+        "y": 80,
+        "wires": [["4a56d8a0ad783301"]]
     },
     {
         "id": "4a56d8a0ad783301",
@@ -76,13 +72,12 @@
         "timeoutMs": 120000,
         "includeRawResponse": false,
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "87860be352585afc"
-            ]
-        ]
+        "x": 450,
+        "y": 80,
+        "wires": [["87860be352585afc"]],
+        "metadataTarget": "foundry",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "87860be352585afc",
@@ -96,8 +91,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 630,
+        "y": 80,
         "wires": []
     }
 ]

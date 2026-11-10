@@ -2,9 +2,9 @@
     {
         "id": "fb84a84ce66b2132",
         "type": "comment",
-        "name": "document-intelligence — 01 Static URL analysis",
+        "name": "01 Static URL analysis",
         "info": "Set Endpoint to your Document Intelligence resource and enter its API key in Connection. Deploy and click Inject. One billed analysis per click; use only non-sensitive sample documents. Debug contains analyzeResult (including content/pages), not raw PDF bytes. No storage share is needed.\n\nThe public sample PDF URL must be reachable by Azure. You can replace it with your own test URL. Dynamic mode reads msg.document; Endpoint and Target remain configured.",
-        "x": 300,
+        "x": 180,
         "y": 40,
         "wires": []
     },
@@ -26,12 +26,8 @@
         "onceDelay": 5,
         "topic": "",
         "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "1343d882fb647e18"
-            ]
-        ]
+        "y": 80,
+        "wires": [["1343d882fb647e18"]]
     },
     {
         "id": "1343d882fb647e18",
@@ -54,14 +50,14 @@
         "outputOptions": "",
         "output": "analysis",
         "outputType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "f6fbb7ea402cd9d2"
-            ]
-        ],
-        "endpointType": "str"
+        "x": 450,
+        "y": 80,
+        "wires": [["f6fbb7ea402cd9d2"]],
+        "endpointType": "str",
+        "timeoutMs": 120000,
+        "analysisTimeoutMs": 600000,
+        "maxPolls": 600,
+        "maxResponseSize": 100
     },
     {
         "id": "f6fbb7ea402cd9d2",
@@ -75,8 +71,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 690,
+        "y": 80,
         "wires": []
     }
 ]

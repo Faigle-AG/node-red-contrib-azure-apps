@@ -20,10 +20,12 @@ const TYPES = {
     count: ['msg', 'flow', 'global', 'bool', 'jsonata', 'env'],
     enableLogging: ['msg', 'flow', 'global', 'bool', 'jsonata', 'env'],
     output: ['msg', 'flow', 'global'],
+    metadataTarget: ['msg', 'flow', 'global'],
 };
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateDistinctTargets, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
@@ -232,11 +234,10 @@ module.exports = function (RED) {
         this.semanticConfigurationType = config.semanticConfigurationType || 'str';
         this.additionalParameters = config.additionalParameters || '{}';
         this.additionalParametersType = config.additionalParametersType || 'json';
-        this.output =
-            typeof config.output === 'string' && config.output.trim()
-                ? config.output.trim()
-                : 'payload';
+        this.output = targetValue(config.output);
         this.outputType = config.outputType || 'msg';
+        this.metadataTarget = targetValue(config.metadataTarget);
+        this.metadataTargetType = config.metadataTargetType || 'msg';
         this.outputMode = config.outputMode === undefined ? 'documents' : config.outputMode;
         this.outputModeType = config.outputModeType || 'str';
         this.timeoutMs =
@@ -306,9 +307,17 @@ module.exports = function (RED) {
                         throw err;
                     }
                 }
-                if (!TYPES.output.includes(node.outputType)) {
-                    throw new Error(`Unsupported target property type: ${node.outputType}`);
-                }
+                const targets = validateDistinctTargets(
+                    [
+                        { value: node.output, type: node.outputType, label: 'Target' },
+                        {
+                            value: node.metadataTarget,
+                            type: node.metadataTargetType,
+                            label: 'Metadata target',
+                        },
+                    ],
+                    msg,
+                );
 
                 // Resolve into local variables, never shared node state, for concurrent messages.
                 const valueOf = (property, label) => resolveQueryOption(node, property, msg, label);
@@ -504,10 +513,12 @@ module.exports = function (RED) {
                 const documents = Array.isArray(responseBody.value) ? responseBody.value : [];
                 const outputValue = outputMode === 'response' ? responseBody : documents;
 
-                await node.setTypedProperty(node.output, node.outputType, msg, outputValue);
+                await writeTarget(node, targets[0].value, targets[0].type, msg, outputValue, {
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
 
-                msg.azureSearch = {
+                const metadata = {
                     requestId: response.headers.get('x-ms-request-id'),
                     indexName,
                     apiVersion: API_VERSION,
@@ -516,10 +527,15 @@ module.exports = function (RED) {
                     answers: responseBody['@search.answers'],
                     documentsReturned: documents.length,
                 };
+                await writeTarget(node, targets[1].value, targets[1].type, msg, metadata, {
+                    isClosing: () => closing,
+                });
+                if (closing) return finishClosed();
 
                 send(msg);
                 if (done) done();
 
+                if (closing) return;
                 node.status.succeeded(`${documents.length} result(s)`, {
                     next: () => node.status.waiting('waiting for input'),
                 });

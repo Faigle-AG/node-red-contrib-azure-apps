@@ -44,6 +44,13 @@
                 },
             },
             destinationType: { value: 'str' },
+            target: {
+                value: 'file',
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('targetType').call(this, v);
+                },
+            },
+            targetType: { value: 'msg' },
             recursive: { value: true },
             baseDirectory: {
                 value: '',
@@ -82,6 +89,18 @@
             );
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
+            $('#node-input-target').typedInput({
+                default: 'msg',
+                types: ['msg', 'flow', 'global'],
+                typeField: $('#node-input-targetType'),
+            });
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -102,7 +121,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -232,33 +256,47 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
+        <fieldset class="node-red-fieldset">
+            <legend>Output</legend>
             <div class="form-row">
-                <label for="node-input-baseDirectory">
-                    <i class="fa fa-folder-o"></i>
-                    Base directory
+                <label for="node-input-target">
+                    <i class="fa fa-arrow-right"></i>
+                    Target
                 </label>
-                <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                <input type="text" id="node-input-target" placeholder="Empty: no result output" />
+                <input type="hidden" id="node-input-targetType" />
             </div>
+        </fieldset>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-baseDirectory">
+                        <i class="fa fa-folder-o"></i>
+                        Base directory
+                    </label>
+                    <input type="text" id="node-input-baseDirectory" placeholder="whole share" />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxDepth">
-                    <i class="fa fa-sitemap"></i>
-                    Max depth
-                </label>
-                <input type="text" id="node-input-maxDepth" placeholder="64 (0 = no limit)" />
-            </div>
+                <div class="form-row">
+                    <label for="node-input-maxDepth">
+                        <i class="fa fa-sitemap"></i>
+                        Max depth
+                    </label>
+                    <input type="text" id="node-input-maxDepth" placeholder="64 (0 = no limit)" />
+                </div>
 
-            <div class="form-tips">
-                Base directory confines paths from msg; empty allows the whole share. 0 = no limit.
+                <div class="form-tips">
+                    Base directory confines paths from msg; empty allows the whole share. 0 = no
+                    limit.
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -276,6 +314,10 @@ Copies or moves a directory inside one Azure Storage file share.
 - **Recursive**: required for Copy. For Move / Rename it controls creation of missing destination parent directories.
 
 Directory copy walks the source hierarchy and copies files in bounded ranges. Move / Rename uses the Azure Files rename operation within the same share.
+
+### Output
+
+The optional **Target** selects a `msg`, `flow`, or `global` property for the complete result: path metadata, `action`, `success: true`, source/destination and copy counts. New nodes suggest `file` in `msg`; select it explicitly to retain the previous location. Blank or unconfigured suppresses result writes while the operation still runs. No separate implicit `msg.file` write occurs.
 
 ### Errors
 

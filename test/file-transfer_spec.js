@@ -14,6 +14,8 @@ describe('azure-file-transfer node', function () {
     const load = (nodeConfig) =>
         loadOnFakeShare(helper, service, [fileTransferNode], {
             type: 'azure-file-transfer',
+            target: 'file',
+            targetType: 'msg',
             ...nodeConfig,
         });
 

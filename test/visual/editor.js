@@ -8,18 +8,70 @@ const slug = (value) =>
         .replace(/^-|-$/g, '') || 'empty';
 
 async function importExample(page, flow) {
+    expect(
+        flow.some((node) => node.type === 'tab'),
+        'examples must not create tabs',
+    ).toBe(false);
+    expect(
+        flow.some((node) => Object.hasOwn(node, 'z')),
+        'no exported workspace bindings',
+    ).toBe(false);
+    const canvas = flow.filter((node) => Number.isFinite(node.x));
+    expect(canvas.length, 'nonempty example canvas').toBeGreaterThan(0);
+    const before = await page.evaluate(() => {
+        const tabs = [];
+        RED.nodes.eachWorkspace((tab) => tabs.push(tab.id));
+        return { active: RED.workspaces.active(), tabs: tabs.sort() };
+    });
     await page.evaluate(() => RED.actions.invoke('core:show-import-dialog'));
     await page.locator('#red-ui-clipboard-dialog-import-text').fill(JSON.stringify(flow));
     // Node-RED validates pasted JSON on keyup, not the DOM input event alone.
     await page.locator('#red-ui-clipboard-dialog-import-text').press('End');
-    // A new tab keeps the example coordinates and avoids mouse-placement/cancel mode.
-    await page.locator('#red-ui-clipboard-dialog-import-opt-new').click();
+    // Isolation comes from the disposable editor fixture, not from exported flow tabs.
+    await page.locator('#red-ui-clipboard-dialog-import-opt-current').click();
     await page.locator('#red-ui-clipboard-dialog-ok').click();
     await expect(page.locator('#red-ui-clipboard-dialog-import-text')).toBeHidden();
-    await page.evaluate(() => {
-        RED.view.redraw(true);
-        RED.actions.invoke('core:zoom-fit');
-    });
+    await page.evaluate(() => RED.view.redraw(true));
+    // Redraw is asynchronous. Wait for real dimensions before placing or fitting nodes.
+    await page.waitForFunction(
+        (ids) =>
+            ids.every((id) => {
+                const node = RED.nodes.node(id);
+                return node && !node.resize && Number.isFinite(node.w) && Number.isFinite(node.h);
+            }),
+        canvas.map((node) => node.id),
+    );
+    if (await page.evaluate(() => RED.view.state() === RED.state.IMPORT_DRAGGING)) {
+        await page.locator('#red-ui-workspace-chart').click({ position: { x: 300, y: 160 } });
+    }
+    await page.waitForFunction(() => RED.view.state() !== RED.state.IMPORT_DRAGGING);
+    const after = await page.evaluate(
+        (ids) => {
+            const tabs = [];
+            RED.nodes.eachWorkspace((tab) => tabs.push(tab.id));
+            return {
+                active: RED.workspaces.active(),
+                tabs: tabs.sort(),
+                nodes: ids.map((id) => {
+                    const node = RED.nodes.node(id);
+                    return { x: node.x, y: node.y, z: node.z };
+                }),
+            };
+        },
+        canvas.map((node) => node.id),
+    );
+    expect({ active: after.active, tabs: after.tabs }, 'import stays in the selected tab').toEqual(
+        before,
+    );
+    // Placement may translate the entire selection, but must not change its relative layout.
+    const dx = after.nodes[0].x - canvas[0].x;
+    const dy = after.nodes[0].y - canvas[0].y;
+    for (const [index, node] of after.nodes.entries()) {
+        expect(node.z).toBe(before.active);
+        expect(node.x - canvas[index].x, 'horizontal layout preserved').toBeCloseTo(dx, 6);
+        expect(node.y - canvas[index].y, 'vertical layout preserved').toBeCloseTo(dy, 6);
+    }
+    await page.evaluate(() => RED.actions.invoke('core:zoom-fit'));
 }
 
 async function seedNode(page, type, referenceVariant) {

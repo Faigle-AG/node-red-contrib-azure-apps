@@ -21,6 +21,7 @@ const EDITORS = {
         {
             endpoint: field(VALUE, 'str', ''),
             indexName: field(VALUE, 'str', ''),
+            metadataTarget: field(TARGET, 'msg', 'azureSearchIndex'),
             definition: field(
                 ['msg', 'flow', 'global', 'str', 'json', 'jsonata', 'env'],
                 'msg',
@@ -35,6 +36,7 @@ const EDITORS = {
             endpoint: field(VALUE, 'str', ''),
             indexName: field(VALUE, 'str', ''),
             query: field(VALUE, 'msg', 'payload'),
+            metadataTarget: field(TARGET, 'msg', 'azureSearch'),
             additionalParameters: field(
                 ['msg', 'flow', 'global', 'json', 'jsonata', 'env'],
                 'json',
@@ -65,6 +67,7 @@ const EDITORS = {
             endpoint: field(VALUE, 'str', ''),
             indexName: field(VALUE, 'str', ''),
             documents: field(['msg', 'flow', 'global', 'json', 'jsonata', 'env'], 'msg', 'payload'),
+            metadataTarget: field(TARGET, 'msg', 'azureSearchSync'),
             output: field(TARGET, 'msg', 'payload'),
         },
     ],
@@ -73,12 +76,13 @@ const EDITORS = {
         {
             shareName: field(VALUE, 'str', ''),
             source: field(VALUE, 'str', ''),
-            property: field(TARGET, 'msg', 'file.content'),
+            property: field(TARGET, 'msg', 'file'),
         },
     ],
     'directory-transfer.html': [
         'azure-directory-transfer',
         {
+            target: field(TARGET, 'msg', 'file'),
             shareName: field(VALUE, 'str', ''),
             source: field(VALUE, 'str', ''),
             destination: field(VALUE, 'str', ''),
@@ -106,7 +110,10 @@ const EDITORS = {
     'email-read.html': ['azure-email-read', { output: field(TARGET, 'msg', 'emails') }],
     'email-transfer.html': [
         'azure-email-transfer',
-        { messageId: field(VALUE, 'msg', 'email.messageId') },
+        {
+            messageId: field(VALUE, 'msg', 'email.messageId'),
+            target: field(TARGET, 'msg', 'email'),
+        },
     ],
     'email-write.html': [
         'azure-email-write',
@@ -118,6 +125,7 @@ const EDITORS = {
             ),
             subject: field(VALUE, 'msg', 'email.subject'),
             body: field(VALUE, 'msg', 'email.body'),
+            target: field(TARGET, 'msg', 'email'),
             attachments: field(
                 ['msg', 'flow', 'global', 'json', 'jsonata'],
                 'msg',
@@ -137,6 +145,7 @@ const EDITORS = {
     'file-transfer.html': [
         'azure-file-transfer',
         {
+            target: field(TARGET, 'msg', 'file'),
             shareName: field(VALUE, 'str', ''),
             source: field(VALUE, 'str', ''),
             destination: field(VALUE, 'str', ''),
@@ -145,6 +154,7 @@ const EDITORS = {
     'file-write.html': [
         'azure-file-write',
         {
+            output: field(TARGET, 'msg', 'file'),
             shareName: field(VALUE, 'str', ''),
             target: field(VALUE, 'str', ''),
             data: field(
@@ -160,6 +170,7 @@ const EDITORS = {
             endpoint: field(VALUE, 'str', ''),
             model: field(VALUE, 'str', ''),
             instructions: field(VALUE, 'str', ''),
+            metadataTarget: field(TARGET, 'msg', 'foundry'),
             input: field(
                 ['msg', 'flow', 'global', 'str', 'json', 'jsonata', 'env'],
                 'msg',
@@ -209,10 +220,10 @@ function loadTyped(file, nodeType) {
 }
 
 describe('typed inputs: Azure editors', function () {
-    it('covers all 61 typed fields of the 16 nodes', function () {
+    it('covers all 70 typed fields of the 16 nodes', function () {
         const fields = Object.values(EDITORS).flatMap(([, f]) => Object.keys(f));
         assert.equal(Object.keys(EDITORS).length, 16);
-        assert.equal(fields.length, 61);
+        assert.equal(fields.length, 70);
     });
 
     for (const [file, [nodeType, fields]] of Object.entries(EDITORS)) {

@@ -86,6 +86,41 @@ The shared Advanced options of the AI Search, Document Intelligence and Foundry 
 
 Default hosts: AI Search `*.search.windows.net`, `*.search.azure.us`, `*.search.azure.cn`. Document Intelligence `*.cognitiveservices.azure.{com,us,cn}`, `*.services.ai.azure.com`, `*.api.cognitive.microsoft.{com,us}`, `*.api.cognitive.azure.cn`. Foundry `*.openai.azure.{com,us}`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.{com,us,cn}`. Custom domains and other sovereign clouds must be listed.
 
+## Optional results and migration
+
+Every worker's **Output** fieldset selects optional `msg`, `flow` or `global` destinations. Enter
+`file`, not `msg.file`, for a message property. Blank, whitespace-only or absent targets suppress
+writes, not operations, forwarding or standard errors. A watcher with no target still emits an
+empty trigger message (Node-RED may add `_msgid`). Target defaults below are **new-node suggestions**,
+not runtime fallbacks. Only an existing object at the selected destination is merged where the node
+merges metadata; unrelated message fields are not copied into it.
+
+Existing flows must explicitly select destinations to retain their intended layout:
+
+| Nodes                                                         | Result configuration keys                                     | Familiar explicit message destination                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| file-read, file-transfer, directory-transfer, directory-watch | `target/targetType`                                           | `file`                                                       |
+| file-write                                                    | `output/outputType` (existing `target` remains the file path) | `file`                                                       |
+| directory-action                                              | `property/propertyType`                                       | `file` (complete object, not a boolean plus hidden metadata) |
+| email-read                                                    | `output/outputType`                                           | `emails`                                                     |
+| email-write, email-transfer                                   | `target/targetType`                                           | `email`                                                      |
+| document-intelligence                                         | `output/outputType`                                           | `analysis`                                                   |
+| foundry-llm, all three ai-search nodes                        | `output/outputType`                                           | `payload`                                                    |
+
+Foundry and Search also offer independent `metadataTarget/metadataTargetType` destinations. Select
+`foundry`, `azureSearchIndex`, `azureSearch` or `azureSearchSync` explicitly for their former metadata
+locations. Raw response inclusion only affects the selected metadata destination. There are no
+reserved former metadata paths, but active primary/metadata destinations must not overlap within
+the same scope/context store. Message-dependent indexes are resolved before requests; invalid
+active destinations fail with `INVALID_CONFIGURATION` before effects. A metadata-only Foundry
+request accepts a textless response. Search Sync's document failures still reach Catch even when
+both destinations are disabled.
+
+Create/delete/transfer results include `success`; update consumers of former standalone booleans
+and split directory metadata. Blank outputs do not disable operations such as sending mail or
+deleting files. The **Advanced** fieldsets display missing limits using their runtime defaults,
+preserving explicit zero/false values and custom settings.
+
 ## Azure Files nodes
 
 The six storage nodes work on **Azure Files shares** (not Blob or Table storage) through an azure-file-config. Paths are relative to the share: backslashes become `/`, empty segments are dropped, and `.`/`..` segments or names with `" \ : | < > * ?` or control characters fail with `INVALID_PATH`. Share names may contain only letters, digits and hyphens (`INVALID_SHARE_NAME`). Source and destination always use the same share. Path metadata in outputs: `filetype`, `path`, `dir`, `base`, `name`, `ext`.
@@ -112,7 +147,7 @@ Storage Advanced options (all from configuration only, `0` = no limit, a node sa
 | Option         | Nodes                                                                      | Default           | Effect                                                                                                                                                                   |
 | -------------- | -------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Base directory | file-read, file-write, file-transfer, directory-action, directory-transfer | empty (off)       | Every path must lie below it (exact, case-sensitive), else `PATH_OUTSIDE_BASE`. List and Create also accept the base itself; it can never be deleted, moved or replaced. |
-| Max size (MiB) | file-read                                                                  | `100`             | Checked from the file properties before the download (`FILE_TOO_LARGE`).                                                                                                 |
+| Max size (MiB) | file-read                                                                  | `16`              | Checked from the file properties before the download (`FILE_TOO_LARGE`).                                                                                                 |
 | Max items      | directory-action (List), directory-watch (per poll)                        | `100000`, `10000` | More entries fail with `TOO_MANY_ITEMS`.                                                                                                                                 |
 | Max depth      | directory-action (recursive delete), directory-transfer (copy)             | `64`              | Deeper trees fail with `TOO_DEEP`; items already processed stay processed.                                                                                               |
 
@@ -124,19 +159,19 @@ Reads a file, checks whether it exists, and/or returns its properties. **Read** 
 
 - **Output**: path metadata plus `data` (Buffer), `exists` and `stats` merged into **Target** (default `msg.file`). `stats` is a plain allowlisted copy of the file properties (size, `mtime`/`ctime` aliases, content headers, ETag, times, metadata, SMB attributes, lease and copy status).
 
-| Option                                   | Default      | Description                   |
-| ---------------------------------------- | ------------ | ----------------------------- |
-| Share name                               |              | Typed share name.             |
-| Actions                                  | all on       | Read, Check Exists, Get Stat. |
-| Source path                              |              | File path in the share.       |
-| Target                                   | `file`       | Output property.              |
-| Advanced: Base directory, Max size (MiB) | empty, `100` | See the storage table.        |
+| Option                                   | Default     | Description                   |
+| ---------------------------------------- | ----------- | ----------------------------- |
+| Share name                               |             | Typed share name.             |
+| Actions                                  | all on      | Read, Check Exists, Get Stat. |
+| Source path                              |             | File path in the share.       |
+| Target                                   | `file`      | Output property.              |
+| Advanced: Base directory, Max size (MiB) | empty, `16` | See the storage table.        |
 
 ### azure-file-write
 
 Writes or appends data to a file. Data may be a string, Buffer, ArrayBuffer/view or JSON-serializable object; other scalars are converted to text. Missing dynamic data fails with `DATA_MISSING`.
 
-- **Output**: the input message with path metadata merged into `msg.file`; the payload is kept.
+- **Output**: `action`, `success: true` and path metadata at the optional result **Target**. No implicit `msg.file` write occurs.
 
 | Option                   | Default          | Description                                                           |
 | ------------------------ | ---------------- | --------------------------------------------------------------------- |
@@ -148,9 +183,9 @@ Writes or appends data to a file. Data may be a string, Buffer, ArrayBuffer/view
 
 ### azure-file-transfer
 
-Moves/renames, copies or deletes a file within one share. Delete of a missing file succeeds with `msg.file.deleted = false`; identical source and destination succeed without a storage call.
+Moves/renames, copies or deletes a file within one share. Delete of a missing file succeeds with `deleted: false` in the selected result; identical source and destination succeed without a storage call.
 
-- **Output**: `action`, `source`, `destination` and destination metadata merged into `msg.file`.
+- **Output**: `action`, `success: true`, `source`, `destination` and path metadata at the optional **Target**; Delete also includes `deleted`.
 
 | Option                   | Default | Description                          |
 | ------------------------ | ------- | ------------------------------------ |
@@ -164,21 +199,21 @@ Moves/renames, copies or deletes a file within one share. Delete of a missing fi
 
 Creates, deletes or lists a directory. List is not recursive and returns metadata objects, not names.
 
-- **Output**: Create/Delete write `true` to **Target** and merge metadata into `msg.file` (delete adds `deleted`). List writes `{...metadata, contents: [metadata, ...]}` to **Target** (default `msg.file.content`).
+- **Output**: every action writes `{action, success: true, ...metadata}` to the optional **Target**. Delete adds `deleted`; List adds `contents: [metadata, ...]`. There is no separate implicit `msg.file` write.
 
 | Option                                         | Default               | Description                                                         |
 | ---------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
 | Action                                         | `list`                | Create, Delete or List Contents.                                    |
 | Source path                                    |                       | Directory; empty lists the share root (required for create/delete). |
 | Create parent folders (Recursive)              | on                    | Create: missing parents. Delete: remove children.                   |
-| Target                                         | `msg: file.content`   | Output property.                                                    |
+| Target                                         | `msg: file`           | Output property.                                                    |
 | Advanced: Base directory, Max items, Max depth | empty, `100000`, `64` | See the storage table.                                              |
 
 ### azure-directory-transfer
 
-Copies or moves a directory within one share. Copy requires **Recursive** (`RECURSIVE_REQUIRED`); a destination inside the source fails with `INVALID_DESTINATION`; identical paths pass the message through unchanged.
+Copies or moves a directory within one share. Copy requires **Recursive** (`RECURSIVE_REQUIRED`); a destination inside the source fails with `INVALID_DESTINATION`; identical paths forward the message with any configured successful result, without a storage call.
 
-- **Output**: transfer metadata merged into `msg.file`; copy adds `copied: {files, directories}`.
+- **Output**: transfer metadata and `success: true` at the optional **Target**; copy adds `copied: {files, directories}`.
 
 | Option                              | Default     | Description                                                         |
 | ----------------------------------- | ----------- | ------------------------------------------------------------------- |
@@ -217,7 +252,7 @@ The folder dropdowns of email-read and email-transfer load the full folder tree 
 Reads messages from a mail folder.
 
 - **Input (dynamic)**: `msg.email.folderId` (default `inbox`), `folderName`, `limit`, `downloadAttachments`.
-- **Output**: `{action: 'read', folderId, folderName, count, list}` in **Target** (default `msg.emails`); `list` holds the Graph message objects.
+- **Output**: `{action: 'read', userId, folderId, folderName, count, list}` in **Target** (default `msg.emails`); `list` holds the Graph message objects.
 
 | Option                       | Default  | Description                                                   |
 | ---------------------------- | -------- | ------------------------------------------------------------- |
@@ -232,7 +267,7 @@ Reads messages from a mail folder.
 Sends an HTML or plain-text email from the configured mailbox.
 
 - **Input (dynamic)**: `msg.email.to`, `subject`, `body`, `attachments`.
-- **Output**: `msg.email` gains `action: 'write'`, `status: 'sent'`, `to`, `subject`, `attachmentsCount`.
+- **Output**: the optional **Target** receives `{action: 'write', success: true, status: 'sent', userId, to, subject, attachmentsCount}`.
 
 | Option                       | Default                                 | Description                                                                                   |
 | ---------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -246,7 +281,7 @@ Sends an HTML or plain-text email from the configured mailbox.
 Moves a message to another folder.
 
 - **Input (dynamic)**: `msg.email.messageId`, `destinationId` (folder ID or well-known name such as `archive`), optional `destinationName`.
-- **Output**: `msg.email` gains `action: 'transfer'`, `messageId`, `destinationId`, `destinationName` and `apiResponse` (the moved Graph message).
+- **Output**: the optional **Target** receives `{action: 'transfer', success: true, userId, messageId, destinationId, destinationName, apiResponse}`. `apiResponse` is the moved Graph message, including its new ID.
 
 | Option                       | Default                | Description                                   |
 | ---------------------------- | ---------------------- | --------------------------------------------- |
@@ -261,7 +296,7 @@ Moves a message to another folder.
 Analyzes a document with the Document Intelligence REST API `2024-11-30`: submits it, polls the operation and returns the result. Use the resource endpoint only (`https://<resource>.cognitiveservices.azure.com/`, `https` required). `prebuilt-document` does not exist in v4: use `prebuilt-layout` with feature `keyValuePairs`.
 
 - **Input (dynamic)**: `msg.document` with `modelId`, `data`, `inputType`, `outputContentFormat`, `pages`, `locale`, `stringIndexType`, `features`, `queryFields`, `outputOptions`.
-- **Output**: the analysis result in **Target** (default `msg.analysis`).
+- **Output**: `{action: 'analyze', status: 'succeeded', modelId, analysis}` in the optional **Target** (new-node suggestion `msg.analysis`).
 
 | Option                                                            | Default             | Description                                                                                                 |
 | ----------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -283,7 +318,7 @@ Calls a deployed model through the Azure AI Foundry **Responses API** with the `
 
 - **Endpoint**: the full API base, `https://<resource>.services.ai.azure.com/openai/v1` or `https://<resource>.services.ai.azure.com/api/projects/<project>/openai/v1`.
 - **Input**: strings and Responses API input arrays are sent as is; Buffers as UTF-8; other objects (for example Document Intelligence output) as JSON.
-- **Output**: generated text (fails if empty) or the full response object in **Target**; `msg.foundry` is replaced with `{id, requestId, model, status, usage, outputText, maxRetries, timeoutMs}` (plus `response` with **Include Raw Response**). Choose a target outside `msg.foundry`.
+- **Output**: generated text (fails if empty when Target is enabled) or the full response in optional **Target**. Optional **Metadata target** receives `{id, requestId, model, status, usage, outputText, maxRetries, timeoutMs}` (plus `response` with **Include Raw Response**).
 
 | Option                                                | Default        | Description                                                                  |
 | ----------------------------------------------------- | -------------- | ---------------------------------------------------------------------------- |
@@ -302,7 +337,7 @@ Calls a deployed model through the Azure AI Foundry **Responses API** with the `
 
 Creates or updates, reads or deletes an Azure AI Search index definition (REST API `2026-04-01`). Create/update needs a `fields` array with exactly one `key: true` field; a missing `name` is filled from **Index**. Delete removes the index and all its documents.
 
-- **Output**: the returned definition (or delete metadata) in **Target**; request metadata in `msg.azureSearchIndex`.
+- **Output**: the returned definition (or delete metadata) in **Target**; request metadata in the optional **Metadata target** (suggestion `azureSearchIndex`).
 
 | Option                                  | Default          | Description                                         |
 | --------------------------------------- | ---------------- | --------------------------------------------------- |
@@ -321,7 +356,7 @@ Index names in all three Search nodes must be 1–128 lowercase letters, digits 
 Pushes documents to an existing index. It does not delete documents missing from the input.
 
 - **Input**: **Documents** as one document, an array, `{value: [...]}`, or a JSON string or Buffer of these.
-- **Output**: summary, per-document results or batch responses in **Target**; the summary always in `msg.azureSearchSync`.
+- **Output**: summary, per-document results or batch responses in **Target**; the summary in the optional **Metadata target** (suggestion `azureSearchSync`).
 
 | Option                                  | Default         | Description                                                                               |
 | --------------------------------------- | --------------- | ----------------------------------------------------------------------------------------- |
@@ -337,7 +372,7 @@ Pushes documents to an existing index. It does not delete documents missing from
 
 Searches an index. An empty search text without vector queries sends `search: "*"`.
 
-- **Output**: the `value` array (`documents`) or the full response (`response`) in **Target**; metadata (`requestId`, `count`, `coverage`, `answers`, `documentsReturned`, …) in `msg.azureSearch`.
+- **Output**: the `value` array (`documents`) or the full response (`response`) in **Target**; metadata (`requestId`, `count`, `coverage`, `answers`, `documentsReturned`, …) in the optional **Metadata target** (suggestion `azureSearch`).
 
 | Option                       | Default                     | Description                                                                                        |
 | ---------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -384,7 +419,7 @@ Behavior changes from the 2026-11 security round:
 - Search Query: runtime Parameters can no longer widen Filter or raise Top (`FILTER_INVALID`, `PARAMETERS_CONFLICT`); leave Filter/Top empty where msg must decide them.
 - Folder discovery stays on `https://graph.microsoft.com` (`INVALID_NEXT_LINK`) and stops at its limits (`FOLDER_LIMIT_EXCEEDED`); editor notifications show plain text.
 - file-read and directory-watch: `stats` is an allowlisted copy without the SDK response object, `copySource`, `requestId`, `version` and `date`.
-- file-read: files above **Max size** (100 MiB) fail with `FILE_TOO_LARGE` before the download.
+- file-read: files above **Max size** (now 16 MiB by default, previously 100 MiB) fail with `FILE_TOO_LARGE` before the download.
 - Storage paths with characters Azure Files forbids fail with `INVALID_PATH`; invalid share names with `INVALID_SHARE_NAME`.
 - file-config: `http` connection strings and File Service URLs with a query or user info fail with `INVALID_SERVICE_URL`; move a SAS into the **SAS Token** credential.
 - Storage requests time out after 300 s (`TIMEOUT`).

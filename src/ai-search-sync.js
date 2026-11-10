@@ -7,6 +7,7 @@ const TYPES = {
     indexName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     documents: ['msg', 'flow', 'global', 'json', 'jsonata', 'env'],
     output: ['msg', 'flow', 'global'],
+    metadataTarget: ['msg', 'flow', 'global'],
 };
 
 // The Azure AI Search indexing payload limit per request.
@@ -51,6 +52,7 @@ function buildBatches(documents, batchSize, maxBytes = MAX_BATCH_BYTES) {
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateDistinctTargets, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
 
     const SEARCH_SCOPE = 'https://search.azure.com/.default';
@@ -171,11 +173,10 @@ module.exports = function (RED) {
         this.allowedHosts = config.allowedHosts || '';
         this.allowedHostsOnly = config.allowedHostsOnly === true;
         this.failOnDocumentError = config.failOnDocumentError !== false;
-        this.output =
-            typeof config.output === 'string' && config.output.trim()
-                ? config.output.trim()
-                : 'payload';
+        this.output = targetValue(config.output);
         this.outputType = config.outputType || 'msg';
+        this.metadataTarget = targetValue(config.metadataTarget);
+        this.metadataTargetType = config.metadataTargetType || 'msg';
         this.outputMode = config.outputMode || 'summary';
         this.enableLogging = config.enableLogging === true;
 
@@ -221,9 +222,17 @@ module.exports = function (RED) {
                         throw err;
                     }
                 }
-                if (!TYPES.output.includes(node.outputType)) {
-                    throw new Error(`Unsupported target property type: ${node.outputType}`);
-                }
+                const targets = validateDistinctTargets(
+                    [
+                        { value: node.output, type: node.outputType, label: 'Target' },
+                        {
+                            value: node.metadataTarget,
+                            type: node.metadataTargetType,
+                            label: 'Metadata target',
+                        },
+                    ],
+                    msg,
+                );
 
                 node.status.processing('preparing documents...');
 
@@ -357,14 +366,18 @@ module.exports = function (RED) {
                     results,
                 };
 
-                msg.azureSearchSync = summary;
-
                 let outputValue;
                 if (node.outputMode === 'results') outputValue = results;
                 else if (node.outputMode === 'responses') outputValue = responses;
                 else outputValue = summary;
 
-                await node.setTypedProperty(node.output, node.outputType, msg, outputValue);
+                await writeTarget(node, targets[0].value, targets[0].type, msg, outputValue, {
+                    isClosing: () => closing,
+                });
+                if (closing) return finishClosed();
+                await writeTarget(node, targets[1].value, targets[1].type, msg, summary, {
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
 
                 if (failedResults.length > 0 && node.failOnDocumentError) {
@@ -374,6 +387,7 @@ module.exports = function (RED) {
                 send(msg);
                 if (done) done();
 
+                if (closing) return;
                 if (failedResults.length > 0) {
                     node.status.warning(`${failedResults.length} document(s) failed`);
                 } else {

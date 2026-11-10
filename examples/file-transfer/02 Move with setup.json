@@ -2,9 +2,9 @@
     {
         "id": "943a7e0bd67a3672",
         "type": "comment",
-        "name": "file-transfer — 02 Move with setup",
+        "name": "02 Move with setup",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-transfer-02 from the share.\n\nCopy preserves the source; move removes it. For dynamic operations, createDir belongs in msg.file.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "282c31ea8b15b934",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "ac70276e47883082",
@@ -39,13 +40,9 @@
         "topic": "",
         "payload": "Temporary Azure file to move",
         "payloadType": "str",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "23bd14809ce1d340"
-            ]
-        ]
+        "x": 170,
+        "y": 80,
+        "wires": [["23bd14809ce1d340"]]
     },
     {
         "id": "23bd14809ce1d340",
@@ -61,13 +58,11 @@
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "5fbdda8dcc91abf9"
-            ]
-        ]
+        "x": 410,
+        "y": 80,
+        "wires": [["5fbdda8dcc91abf9"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "5fbdda8dcc91abf9",
@@ -83,13 +78,11 @@
         "destination": "node-red-examples/file-transfer-02/moved.txt",
         "destinationType": "str",
         "createDir": true,
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "e692711ddad292ef"
-            ]
-        ]
+        "x": 630,
+        "y": 80,
+        "wires": [["e692711ddad292ef"]],
+        "target": "file",
+        "targetType": "msg"
     },
     {
         "id": "e692711ddad292ef",
@@ -103,8 +96,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 800,
+        "y": 80,
         "wires": []
     }
 ]

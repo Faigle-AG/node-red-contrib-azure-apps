@@ -2,9 +2,9 @@
     {
         "id": "c88776c0427c7ce5",
         "type": "comment",
-        "name": "directory-action — 04 Message source",
+        "name": "04 Message source",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-action-04 from the share.\n\nList writes an array of entry metadata to Target; create/delete writes true. Dynamic create, list and delete share one node.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "3144e876e1419db4",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "4f449ca4d1430219",
@@ -39,13 +40,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "970878130293d1be"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["970878130293d1be"]]
     },
     {
         "id": "7dbb7eef016a902d",
@@ -61,13 +58,11 @@
         "property": "result",
         "propertyType": "msg",
         "recursive": true,
-        "x": 780,
-        "y": 140,
-        "wires": [
-            [
-                "5ae6b0e388aa170d"
-            ]
-        ]
+        "x": 670,
+        "y": 80,
+        "wires": [["5ae6b0e388aa170d"]],
+        "maxItems": 100000,
+        "maxDepth": 64
     },
     {
         "id": "5ae6b0e388aa170d",
@@ -81,8 +76,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 870,
+        "y": 80,
         "wires": []
     },
     {
@@ -99,12 +94,10 @@
         "property": "setupResult",
         "propertyType": "msg",
         "recursive": true,
-        "wires": [
-            [
-                "7dbb7eef016a902d"
-            ]
-        ],
-        "x": 480,
-        "y": 140
+        "wires": [["7dbb7eef016a902d"]],
+        "x": 440,
+        "y": 80,
+        "maxItems": 100000,
+        "maxDepth": 64
     }
 ]

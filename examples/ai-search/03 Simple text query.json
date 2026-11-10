@@ -2,9 +2,9 @@
     {
         "id": "c5c1d99755acd1a1",
         "type": "comment",
-        "name": "ai-search — 03 Simple text query",
+        "name": "03 Simple text query",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -32,12 +32,8 @@
         "onceDelay": 0.1,
         "topic": "",
         "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "c9e54d09eb9404bd"
-            ]
-        ]
+        "y": 80,
+        "wires": [["c9e54d09eb9404bd"]]
     },
     {
         "id": "c9e54d09eb9404bd",
@@ -65,13 +61,9 @@
         "outputMode": "documents",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "748318c2811eaaea"
-            ]
-        ],
+        "x": 450,
+        "y": 80,
+        "wires": [["748318c2811eaaea"]],
         "config": "5a1b02f214d74fac",
         "querySyntaxType": "str",
         "searchModeType": "str",
@@ -84,7 +76,10 @@
         "semanticConfigurationType": "str",
         "outputModeType": "str",
         "timeoutMsType": "num",
-        "enableLoggingType": "bool"
+        "enableLoggingType": "bool",
+        "metadataTarget": "azureSearch",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 100
     },
     {
         "id": "748318c2811eaaea",
@@ -98,8 +93,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 700,
+        "y": 80,
         "wires": []
     }
 ]

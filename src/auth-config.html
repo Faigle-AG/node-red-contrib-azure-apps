@@ -28,6 +28,15 @@
             return this.name || this.accountName || 'Azure Config';
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const key of ['authType', 'credentialType']) {
+                if (
+                    defaults &&
+                    (this[key] === undefined || this[key] === null || this[key] === '')
+                ) {
+                    $('#node-config-input-' + key).val(defaults[key].value);
+                }
+            }
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -48,7 +57,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -155,40 +169,42 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-config-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-config-advanced" style="display: none">
-            <div class="form-row">
-                <label for="node-config-input-credentialType">
-                    <i class="fa fa-id-badge"></i>
-                    Credential
-                </label>
-                <select id="node-config-input-credentialType">
-                    <option value="default">DefaultAzureCredential (full chain)</option>
-                    <option value="managedIdentity">Managed identity only</option>
-                    <option value="workloadIdentity">Workload identity only</option>
-                    <option value="environment">Environment (service principal) only</option>
-                </select>
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-config-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-config-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-config-input-credentialType">
+                        <i class="fa fa-id-badge"></i>
+                        Credential
+                    </label>
+                    <select id="node-config-input-credentialType">
+                        <option value="default">DefaultAzureCredential (full chain)</option>
+                        <option value="managedIdentity">Managed identity only</option>
+                        <option value="workloadIdentity">Workload identity only</option>
+                        <option value="environment">Environment (service principal) only</option>
+                    </select>
+                </div>
 
-            <div class="form-row" id="row-managed-identity-client-id">
-                <label for="node-config-input-managedIdentityClientId">
-                    <i class="fa fa-user"></i>
-                    Client ID
-                </label>
-                <input
-                    type="text"
-                    id="node-config-input-managedIdentityClientId"
-                    placeholder="user-assigned identity (optional)"
-                />
-            </div>
+                <div class="form-row" id="row-managed-identity-client-id">
+                    <label for="node-config-input-managedIdentityClientId">
+                        <i class="fa fa-user"></i>
+                        Client ID
+                    </label>
+                    <input
+                        type="text"
+                        id="node-config-input-managedIdentityClientId"
+                        placeholder="user-assigned identity (optional)"
+                    />
+                </div>
 
-            <div class="form-tips">Used with Microsoft Entra ID only.</div>
-        </div>
+                <div class="form-tips">Used with Microsoft Entra ID only.</div>
+            </div>
+        </fieldset>
     </div>
 </script>
 

@@ -157,19 +157,36 @@ const SETUPS = {
         indexName: 'idx',
         operation: 'get',
         timeoutMs: 30000,
+        output: 'payload',
+        metadataTarget: 'azureSearchIndex',
     }),
-    'azure-ai-search-query': onAuth('ai-search-query', { indexName: 'idx', timeoutMs: 30000 }),
-    'azure-ai-search-sync': onAuth('ai-search-sync', { indexName: 'idx', documents: 'docs' }),
+    'azure-ai-search-query': onAuth('ai-search-query', {
+        indexName: 'idx',
+        timeoutMs: 30000,
+        output: 'payload',
+        metadataTarget: 'azureSearch',
+    }),
+    'azure-ai-search-sync': onAuth('ai-search-sync', {
+        indexName: 'idx',
+        documents: 'docs',
+        output: 'payload',
+        metadataTarget: 'azureSearchSync',
+    }),
     'azure-document-intelligence': onAuth('document-intelligence', {
         modelId: 'prebuilt-read',
         output: 'analysis',
     }),
-    'azure-foundry-llm': onAuth('foundry-llm', { model: 'model29' }),
+    'azure-foundry-llm': onAuth('foundry-llm', {
+        model: 'model29',
+        output: 'payload',
+        metadataTarget: 'foundry',
+    }),
     'azure-email-read': onMail('email-read', { output: 'emails' }),
     'azure-email-transfer': onMail('email-transfer', {
         messageId: 'm29',
         messageIdType: 'str',
         action: 'move',
+        target: 'email',
     }),
     'azure-email-write': onMail('email-write', {
         to: 'a@example.test',
@@ -179,19 +196,31 @@ const SETUPS = {
         body: 'Body',
         bodyType: 'str',
         attachments: '',
+        target: 'email',
     }),
-    'azure-file-read': onShare('file-read', { source: 'a.txt', actionRead: true }),
-    'azure-file-write': onShare('file-write', { target: 'out.txt', data: 'text', dataType: 'str' }),
+    'azure-file-read': onShare('file-read', { source: 'a.txt', actionRead: true, target: 'file' }),
+    'azure-file-write': onShare('file-write', {
+        target: 'out.txt',
+        data: 'text',
+        dataType: 'str',
+        output: 'file',
+    }),
     'azure-file-transfer': onShare('file-transfer', {
         source: 'a.txt',
         destination: 'b.txt',
         action: 'copy',
+        target: 'file',
     }),
-    'azure-directory-action': onShare('directory-action', { source: 'dir', action: 'list' }),
+    'azure-directory-action': onShare('directory-action', {
+        source: 'dir',
+        action: 'list',
+        property: 'file',
+    }),
     'azure-directory-transfer': onShare('directory-transfer', {
         source: 'dir',
         destination: 'dir2',
         action: 'copy',
+        target: 'file',
     }),
 };
 
@@ -601,11 +630,13 @@ describe('typed inputs: Azure runtimes', function () {
         // Per node: each active field and its label (null for an output target).
         const FIELDS = {
             'azure-ai-search-index': {
+                metadataTarget: null,
                 endpoint: 'Endpoint',
                 indexName: 'Index name',
                 output: null,
             },
             'azure-ai-search-query': {
+                metadataTarget: null,
                 endpoint: 'Endpoint',
                 indexName: 'Index name',
                 query: 'Query',
@@ -625,6 +656,7 @@ describe('typed inputs: Azure runtimes', function () {
                 output: null,
             },
             'azure-ai-search-sync': {
+                metadataTarget: null,
                 endpoint: 'Endpoint',
                 indexName: 'Index name',
                 documents: 'Documents',
@@ -637,23 +669,31 @@ describe('typed inputs: Azure runtimes', function () {
                 output: null,
             },
             'azure-foundry-llm': {
+                metadataTarget: null,
                 endpoint: 'Endpoint',
                 model: 'Model',
                 input: 'Input',
                 output: null,
             },
             'azure-email-read': { output: null },
-            'azure-email-transfer': { messageId: 'Message ID' },
-            'azure-email-write': { to: 'To', subject: 'Subject', body: 'Body' },
+            'azure-email-transfer': { messageId: 'Message ID', target: null },
+            'azure-email-write': { to: 'To', subject: 'Subject', body: 'Body', target: null },
             'azure-file-read': { shareName: 'Share name', source: 'Source', target: null },
-            'azure-file-write': { shareName: 'Share name', target: 'Target', data: 'Data' },
+            'azure-file-write': {
+                shareName: 'Share name',
+                target: 'Target',
+                data: 'Data',
+                output: null,
+            },
             'azure-file-transfer': {
+                target: null,
                 shareName: 'Share name',
                 source: 'Source',
                 destination: 'Destination',
             },
             'azure-directory-action': { shareName: 'Share name', source: 'Source', property: null },
             'azure-directory-transfer': {
+                target: null,
                 shareName: 'Share name',
                 source: 'Source',
                 destination: 'Destination',
@@ -673,12 +713,16 @@ describe('typed inputs: Azure runtimes', function () {
                                 `${label} type '${type}' is not supported`,
                             );
                         } else {
-                            // Foundry's existing catch gives every uncoded error its name as code.
-                            const code = nodeType === 'azure-foundry-llm' ? 'Error' : undefined;
-                            assert.equal(result.err.code, code);
+                            assert.equal(result.err.code, 'INVALID_CONFIGURATION');
+                            const targetLabel =
+                                field === 'metadataTarget'
+                                    ? 'Metadata target'
+                                    : nodeType === 'azure-file-write'
+                                      ? 'Output target'
+                                      : 'Target';
                             assert.equal(
                                 result.err.message,
-                                `Unsupported target property type: ${type}`,
+                                `${targetLabel} must be a msg, flow or global property`,
                             );
                         }
                         assertNothingStarted();
@@ -724,7 +768,7 @@ describe('typed inputs: Azure runtimes', function () {
                 "foundry outputType ' msg ' (untrimmed) fails before the SDK call",
                 'azure-foundry-llm',
                 { outputType: ' msg ' },
-                'Unsupported target property type:  msg ',
+                'Target must be a msg, flow or global property',
                 { payload: 'hi' },
             ],
         ]) {
@@ -745,7 +789,7 @@ describe('typed inputs: Azure runtimes', function () {
         for (const [field, value, message] of [
             ['shareName', SHARE, "Share name type 'foo' is not supported"],
             ['source', 'dir', "Source type 'foo' is not supported"],
-            ['target', 'file', 'Unsupported target property type: foo'],
+            ['target', 'file', 'Target must be a msg, flow or global property'],
             ['ignoredFiles', '\\.tmp$', "Ignored files type 'foo' is not supported"],
         ]) {
             it(`azure-directory-watch ${field} of type foo: no watcher starts`, async function () {
@@ -910,11 +954,24 @@ describe('typed inputs: Azure runtimes', function () {
                 (result) => assert.equal(result.msg.emails.action, 'read'),
             ],
             [
-                "directory-action without a property writes Azure's msg.file.content",
+                'directory-action without a property lists without result writes',
                 'azure-directory-action',
                 { property: undefined, propertyType: undefined },
                 {},
-                (result) => assert.equal(result.msg.file.content.path, 'dir'),
+                (result) => {
+                    assert.equal(result.msg.file, undefined);
+                    assert.equal(fixture.getClient, 1);
+                },
+            ],
+            [
+                'directory-action without a property type writes the selected msg.file',
+                'azure-directory-action',
+                { property: 'file', propertyType: undefined },
+                {},
+                (result) => {
+                    assert.equal(result.msg.file.path, 'dir');
+                    assert.equal(result.msg.file.success, true);
+                },
             ],
             [
                 'search query without top and skip leaves both out',

@@ -2,9 +2,9 @@
     {
         "id": "4fc75af4190ff769",
         "type": "comment",
-        "name": "ai-search — 06 Delete document",
+        "name": "06 Delete document",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Deletes only synthetic document K0003. Re-run 02 to restore it.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "f4b406a1a2da51d7"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["f4b406a1a2da51d7"]]
     },
     {
         "id": "f4b406a1a2da51d7",
@@ -57,14 +53,13 @@
         "outputType": "msg",
         "outputMode": "summary",
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "e01e94464523ed13"
-            ]
-        ],
-        "config": "4acd8128c7c6f5ac"
+        "x": 460,
+        "y": 80,
+        "wires": [["e01e94464523ed13"]],
+        "config": "4acd8128c7c6f5ac",
+        "metadataTarget": "azureSearchSync",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "e01e94464523ed13",
@@ -78,8 +73,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 690,
+        "y": 80,
         "wires": []
     }
 ]

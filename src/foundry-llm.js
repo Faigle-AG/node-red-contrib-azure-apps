@@ -8,11 +8,13 @@ const TYPES = {
     instructions: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     input: ['msg', 'flow', 'global', 'str', 'json', 'jsonata', 'env'],
     output: ['msg', 'flow', 'global'],
+    metadataTarget: ['msg', 'flow', 'global'],
 };
 
 module.exports = function (RED) {
     const OpenAIModule = require('openai');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateDistinctTargets, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
 
     const OpenAI = OpenAIModule.OpenAI || OpenAIModule.default || OpenAIModule;
@@ -163,10 +165,9 @@ module.exports = function (RED) {
         this.instructionsType = config.instructionsType || 'str';
         this.input = config.input || 'payload';
         this.inputType = config.inputType || 'msg';
-        this.output =
-            typeof config.output === 'string' && config.output.trim()
-                ? config.output.trim()
-                : 'payload';
+        this.output = targetValue(config.output);
+        this.metadataTarget = targetValue(config.metadataTarget);
+        this.metadataTargetType = config.metadataTargetType || 'msg';
         this.outputType =
             typeof config.outputType === 'string' && config.outputType.trim()
                 ? config.outputType
@@ -229,9 +230,17 @@ module.exports = function (RED) {
                         throw err;
                     }
                 }
-                if (!TYPES.output.includes(node.outputType)) {
-                    throw new Error(`Unsupported target property type: ${node.outputType}`);
-                }
+                const targets = validateDistinctTargets(
+                    [
+                        { value: node.output, type: node.outputType, label: 'Target' },
+                        {
+                            value: node.metadataTarget,
+                            type: node.metadataTargetType,
+                            label: 'Metadata target',
+                        },
+                    ],
+                    msg,
+                );
 
                 node.status.processing('calling Azure Foundry');
 
@@ -338,22 +347,18 @@ module.exports = function (RED) {
                 if (closing) return finishClosed();
                 const outputText = readOutputText(response);
 
-                if (node.outputMode === 'text' && !outputText) {
+                if (node.output && node.outputMode === 'text' && !outputText) {
                     throw new Error('Azure Foundry returned no text output');
                 }
 
                 const outputValue = node.outputMode === 'response' ? response : outputText;
 
-                if (!node.output || typeof node.output !== 'string') {
-                    const outputError = new Error('Output target property is missing');
-                    outputError.code = 'OUTPUT_TARGET_MISSING';
-                    throw outputError;
-                }
-
-                await node.setTypedProperty(node.output, node.outputType, msg, outputValue);
+                await writeTarget(node, targets[0].value, targets[0].type, msg, outputValue, {
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
 
-                msg.foundry = {
+                const metadata = {
                     id: response.id,
                     requestId: response._request_id,
                     model: response.model || model,
@@ -364,11 +369,16 @@ module.exports = function (RED) {
                     timeoutMs: timeout,
                 };
 
-                if (node.includeRawResponse) msg.foundry.response = response;
+                if (node.includeRawResponse) metadata.response = response;
+                await writeTarget(node, targets[1].value, targets[1].type, msg, metadata, {
+                    isClosing: () => closing,
+                });
+                if (closing) return finishClosed();
 
                 send(msg);
                 if (done) done();
 
+                if (closing) return;
                 node.status.succeeded('response received', {
                     next: () => node.status.waiting('waiting for input'),
                 });

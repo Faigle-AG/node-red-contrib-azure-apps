@@ -2,9 +2,9 @@
     {
         "id": "0d92d9b00d46ff62",
         "type": "comment",
-        "name": "file-write — 03 Dynamic actions",
+        "name": "03 Dynamic actions",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-write-03 from the share.\n\nExpand msg.file.data in Debug to see the content. Append adds another line each time; write replaces the file.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "e356eaede7c7354d",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "23f91fcbbdd72ef4",
@@ -39,13 +40,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "2b6cb43a6addfbde"
-            ]
-        ]
+        "x": 160,
+        "y": 80,
+        "wires": [["2b6cb43a6addfbde"]]
     },
     {
         "id": "b1f5d2ff05bad801",
@@ -63,13 +60,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 260,
-        "wires": [
-            [
-                "2b6cb43a6addfbde"
-            ]
-        ]
+        "x": 170,
+        "y": 140,
+        "wires": [["2b6cb43a6addfbde"]]
     },
     {
         "id": "2b6cb43a6addfbde",
@@ -85,13 +78,11 @@
         "data": "file.data",
         "dataType": "msg",
         "createDir": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "249a3d2adc5b5e62"
-            ]
-        ]
+        "x": 390,
+        "y": 80,
+        "wires": [["249a3d2adc5b5e62"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "9ffd359c2179f7fb",
@@ -105,8 +96,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 860,
+        "y": 80,
         "wires": []
     },
     {
@@ -124,12 +115,9 @@
         "actionRead": true,
         "actionExists": true,
         "actionStat": false,
-        "wires": [
-            [
-                "9ffd359c2179f7fb"
-            ]
-        ],
-        "x": 780,
-        "y": 140
+        "wires": [["9ffd359c2179f7fb"]],
+        "x": 640,
+        "y": 80,
+        "maxFileSize": 16
     }
 ]

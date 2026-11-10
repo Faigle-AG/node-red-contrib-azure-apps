@@ -2,6 +2,7 @@
 // fails clearly before anything is evaluated or requested.
 const TYPES = {
     messageId: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
+    target: ['msg', 'flow', 'global'],
 };
 
 // The User ID is configured once, on the email configuration node, which owns its types.
@@ -9,6 +10,7 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
     const { GRAPH_ORIGIN } = safety;
 
@@ -93,6 +95,8 @@ module.exports = function (RED) {
         this.dynamic = config.dynamic;
         this.messageId = config.messageId;
         this.messageIdType = config.messageIdType || 'msg';
+        this.target = targetValue(config.target);
+        this.targetType = config.targetType || 'msg';
         this.destinationId = config.destinationId || 'archive';
         this.destinationName = config.destinationName || 'Archive';
         this.timeoutMs = config.timeoutMs;
@@ -142,6 +146,8 @@ module.exports = function (RED) {
                     err.code = 'INVALID_CONFIGURATION';
                     throw err;
                 }
+
+                validateTarget(node.target, node.targetType);
 
                 const userIdRaw = await node.getTypedProperty(
                     node.configNode.userId,
@@ -226,7 +232,18 @@ module.exports = function (RED) {
                     apiResponse: data,
                 };
 
-                msg.email = { ...msg.email, ...emailDetails };
+                await writeTarget(
+                    node,
+                    node.target,
+                    node.targetType,
+                    msg,
+                    { ...emailDetails, success: true },
+                    {
+                        merge: true,
+                        isClosing: () => closing,
+                    },
+                );
+                if (closing) return finishClosed();
                 node.status.succeeded('email moved');
                 send(msg);
 

@@ -47,6 +47,8 @@ describe('azure-foundry-llm node', function () {
                 inputType: 'msg',
                 output: 'payload',
                 outputType: 'msg',
+                metadataTarget: 'foundry',
+                metadataTargetType: 'msg',
                 outputMode: 'text',
                 maxRetries: '0',
                 timeoutMs: '',

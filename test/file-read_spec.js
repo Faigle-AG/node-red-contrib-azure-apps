@@ -18,7 +18,7 @@ describe('azure-file-read node', function () {
             helper,
             service,
             [fileReadNode, catchNode],
-            { type: 'azure-file-read', ...nodeConfig },
+            { type: 'azure-file-read', target: 'file', targetType: 'msg', ...nodeConfig },
             extraNodes,
         );
 

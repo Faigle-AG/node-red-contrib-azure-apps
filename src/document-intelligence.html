@@ -56,8 +56,9 @@
             outputOptions: { value: '' },
             output: {
                 value: 'analysis',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('outputType').call(this, v);
+                },
             },
             outputType: { value: 'msg' },
             allowedHosts: {
@@ -114,6 +115,13 @@
             return this.name || 'document intelligence';
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number') input.val(spec.value);
+                if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -141,7 +149,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -350,98 +363,100 @@
                     <i class="fa fa-sign-out"></i>
                     Target
                 </label>
-                <input type="text" id="node-input-output" />
+                <input type="text" id="node-input-output" placeholder="Empty: no result output" />
                 <input type="hidden" id="node-input-outputType" />
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
-            <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
-                </label>
-                <input
-                    type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="docs.contoso.com, *.proxy.contoso.com"
-                />
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                        <i class="fa fa-shield"></i>
+                        Allowed Hosts
+                    </label>
+                    <input
+                        type="text"
+                        id="node-input-allowedHosts"
+                        placeholder="docs.contoso.com, *.proxy.contoso.com"
+                    />
+                </div>
 
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
+                <div class="form-row flex-checkbox-row">
+                    <input type="checkbox" id="node-input-allowedHostsOnly" />
+                    <label for="node-input-allowedHostsOnly">
+                        Only the hosts above (no Azure defaults)
+                    </label>
+                </div>
 
-            <div class="form-tips">
-                An Endpoint from msg, flow, global or JSONata must be on an Azure AI services domain
-                or one of these hosts.
-            </div>
+                <div class="form-tips">
+                    An Endpoint from msg, flow, global or JSONata must be on an Azure AI services
+                    domain or one of these hosts.
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-timeoutMs">
-                    <i class="fa fa-clock-o"></i>
-                    Request (ms)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-timeoutMs"
-                    min="0"
-                    step="1000"
-                    placeholder="120000 (0 = no limit)"
-                />
-            </div>
+                <div class="form-row">
+                    <label for="node-input-timeoutMs">
+                        <i class="fa fa-clock-o"></i>
+                        Request (ms)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-timeoutMs"
+                        min="0"
+                        step="1000"
+                        placeholder="120000 (0 = no limit)"
+                    />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-analysisTimeoutMs">
-                    <i class="fa fa-hourglass-half"></i>
-                    Analysis (ms)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-analysisTimeoutMs"
-                    min="0"
-                    step="1000"
-                    placeholder="600000 (0 = no limit)"
-                />
-            </div>
+                <div class="form-row">
+                    <label for="node-input-analysisTimeoutMs">
+                        <i class="fa fa-hourglass-half"></i>
+                        Analysis (ms)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-analysisTimeoutMs"
+                        min="0"
+                        step="1000"
+                        placeholder="600000 (0 = no limit)"
+                    />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxPolls">
-                    <i class="fa fa-repeat"></i>
-                    Max Polls
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxPolls"
-                    min="0"
-                    step="1"
-                    placeholder="600 (0 = no limit)"
-                />
-            </div>
+                <div class="form-row">
+                    <label for="node-input-maxPolls">
+                        <i class="fa fa-repeat"></i>
+                        Max Polls
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-maxPolls"
+                        min="0"
+                        step="1"
+                        placeholder="600 (0 = no limit)"
+                    />
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="100 (0 = no limit)"
-                />
+                <div class="form-row">
+                    <label for="node-input-maxResponseSize">
+                        <i class="fa fa-download"></i>
+                        Max Response (MiB)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-maxResponseSize"
+                        min="0"
+                        step="1"
+                        placeholder="100 (0 = no limit)"
+                    />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -487,6 +502,10 @@ Analyzes a document using Azure Document Intelligence (`api-version=2024-11-30`)
 
 - **Add. Outputs** _string_ \
   Additional files to generate during analysis (`pdf`, `figures`).
+
+### Output
+
+The optional **Target** (`msg`, `flow` or `global`) receives the complete `{ action: "analyze", status: "succeeded", modelId, analysis }` object. `analysis` contains the service result. New nodes suggest `analysis` in `msg`; select the destination explicitly when migrating. Blank or unconfigured still performs submission and polling, forwards the input and reports normal errors, but does not write a result or hidden `msg.document` metadata. Other incoming fields remain unchanged.
 
 ### Advanced
 

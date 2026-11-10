@@ -2,9 +2,9 @@
     {
         "id": "ec77eeb1ad007cfd",
         "type": "comment",
-        "name": "ai-search — 04 Filtered query and count",
+        "name": "04 Filtered query and count",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. If no documents are returned immediately after upload, retry once indexing has completed.",
-        "x": 300,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "f60597cc22367ab8"
-            ]
-        ]
+        "x": 200,
+        "y": 80,
+        "wires": [["f60597cc22367ab8"]]
     },
     {
         "id": "f60597cc22367ab8",
@@ -65,13 +61,9 @@
         "outputMode": "response",
         "timeoutMs": 30000,
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "879af167d69f13be"
-            ]
-        ],
+        "x": 470,
+        "y": 80,
+        "wires": [["879af167d69f13be"]],
         "config": "99fc71aa9432e7b2",
         "querySyntaxType": "str",
         "searchModeType": "str",
@@ -84,7 +76,10 @@
         "semanticConfigurationType": "str",
         "outputModeType": "str",
         "timeoutMsType": "num",
-        "enableLoggingType": "bool"
+        "enableLoggingType": "bool",
+        "metadataTarget": "azureSearch",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 100
     },
     {
         "id": "879af167d69f13be",
@@ -98,8 +93,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 720,
+        "y": 80,
         "wires": []
     }
 ]

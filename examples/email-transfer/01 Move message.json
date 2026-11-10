@@ -2,9 +2,9 @@
     {
         "id": "57ebe79314d32e47",
         "type": "comment",
-        "name": "email-transfer — 01 Move message",
+        "name": "01 Move message",
         "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click moves a message to Archive. Use a test message ID; a moved message can receive a new ID. Move it back manually for cleanup.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -39,13 +39,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "4c0dce2cd1a05902"
-            ]
-        ]
+        "x": 170,
+        "y": 80,
+        "wires": [["4c0dce2cd1a05902"]]
     },
     {
         "id": "4c0dce2cd1a05902",
@@ -57,13 +53,13 @@
         "messageIdType": "msg",
         "destinationId": "archive",
         "destinationName": "Archive",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "bc53ddcc02fba82e"
-            ]
-        ]
+        "x": 380,
+        "y": 80,
+        "wires": [["bc53ddcc02fba82e"]],
+        "target": "email",
+        "targetType": "msg",
+        "timeoutMs": 120000,
+        "maxResponseSize": 16
     },
     {
         "id": "bc53ddcc02fba82e",
@@ -77,8 +73,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 570,
+        "y": 80,
         "wires": []
     }
 ]

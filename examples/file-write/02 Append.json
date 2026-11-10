@@ -2,9 +2,9 @@
     {
         "id": "af6a67103f7da963",
         "type": "comment",
-        "name": "file-write — 02 Append",
+        "name": "02 Append",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-write-02 from the share.\n\nExpand msg.file.data in Debug to see the content. Append adds another line each time; write replaces the file.",
-        "x": 300,
+        "x": 140,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "367a99b22122e819",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "48a9547af07967c1",
@@ -39,13 +40,9 @@
         "topic": "",
         "payload": "$now() & \" - New Azure log entry\\n\"",
         "payloadType": "jsonata",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "a0f871149114b4e5"
-            ]
-        ]
+        "x": 170,
+        "y": 80,
+        "wires": [["a0f871149114b4e5"]]
     },
     {
         "id": "a0f871149114b4e5",
@@ -61,13 +58,11 @@
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "ea1852b4c030f194"
-            ]
-        ]
+        "x": 410,
+        "y": 80,
+        "wires": [["ea1852b4c030f194"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "b201d397cbea2865",
@@ -81,8 +76,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 900,
+        "y": 80,
         "wires": []
     },
     {
@@ -100,12 +95,9 @@
         "actionRead": true,
         "actionExists": true,
         "actionStat": false,
-        "wires": [
-            [
-                "b201d397cbea2865"
-            ]
-        ],
-        "x": 780,
-        "y": 140
+        "wires": [["b201d397cbea2865"]],
+        "x": 680,
+        "y": 80,
+        "maxFileSize": 16
     }
 ]

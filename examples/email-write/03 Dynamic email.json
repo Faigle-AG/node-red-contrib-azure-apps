@@ -2,9 +2,9 @@
     {
         "id": "4d7848c4cdceff1f",
         "type": "comment",
-        "name": "email-write — 03 Dynamic email",
+        "name": "03 Dynamic email",
         "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nEach click sends an email; it cannot be undone. Debug shows send metadata. Remove the test email from Inbox/Sent Items afterwards.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -39,13 +39,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "8de1e03296cb6afe"
-            ]
-        ]
+        "x": 160,
+        "y": 80,
+        "wires": [["8de1e03296cb6afe"]]
     },
     {
         "id": "8de1e03296cb6afe",
@@ -61,13 +57,13 @@
         "bodyType": "str",
         "attachments": "",
         "attachmentsType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "6f362b44bff5c858"
-            ]
-        ]
+        "x": 380,
+        "y": 80,
+        "wires": [["6f362b44bff5c858"]],
+        "target": "email",
+        "targetType": "msg",
+        "timeoutMs": 120000,
+        "maxResponseSize": 16
     },
     {
         "id": "6f362b44bff5c858",
@@ -81,8 +77,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 590,
+        "y": 80,
         "wires": []
     }
 ]

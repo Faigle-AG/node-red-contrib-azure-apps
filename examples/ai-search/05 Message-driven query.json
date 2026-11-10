@@ -2,9 +2,9 @@
     {
         "id": "4d30a8d227d7736c",
         "type": "comment",
-        "name": "ai-search — 05 Message-driven query",
+        "name": "05 Message-driven query",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires examples 01 and 02 (or 07). Read-only search. Example 03 searches Anna Keller, 04 filters active low-risk customers, and 05 reads query options from msg. The endpoint receives the API key, so an endpoint from msg is accepted only on Azure AI Search hosts (*.search.windows.net and the sovereign-cloud equivalents) or on hosts added under Allowed Hosts. Options from msg cannot widen the query: their filter is combined with the node Filter and their top cannot exceed the node Top (10); other options such as select override the node fields. If no documents are returned immediately after upload, retry once indexing has completed.",
-        "x": 300,
+        "x": 190,
         "y": 40,
         "wires": []
     },
@@ -46,13 +46,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "857777f0cfb2932e"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["857777f0cfb2932e"]]
     },
     {
         "id": "857777f0cfb2932e",
@@ -81,12 +77,8 @@
         "timeoutMs": 30000,
         "enableLogging": false,
         "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "1b1e964a8fa6fec4"
-            ]
-        ],
+        "y": 80,
+        "wires": [["1b1e964a8fa6fec4"]],
         "config": "2518e7612a2f358f",
         "querySyntaxType": "str",
         "searchModeType": "str",
@@ -99,7 +91,10 @@
         "semanticConfigurationType": "str",
         "outputModeType": "str",
         "timeoutMsType": "num",
-        "enableLoggingType": "bool"
+        "enableLoggingType": "bool",
+        "metadataTarget": "azureSearch",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 100
     },
     {
         "id": "1b1e964a8fa6fec4",
@@ -113,8 +108,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 770,
+        "y": 80,
         "wires": []
     }
 ]

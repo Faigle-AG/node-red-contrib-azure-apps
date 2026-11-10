@@ -6,11 +6,13 @@ const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     source: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     destination: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
+    target: ['msg', 'flow', 'global'],
 };
 
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/storage-safety');
     const {
         createError,
@@ -79,6 +81,8 @@ module.exports = function (RED) {
         this.sourceType = config.sourceType || 'str';
         this.destination = config.destination;
         this.destinationType = config.destinationType || 'str';
+        this.target = targetValue(config.target);
+        this.targetType = config.targetType || 'msg';
         this.recursive = config.recursive !== false;
         this.baseDirectory = config.baseDirectory;
         this.maxDepth = config.maxDepth;
@@ -130,6 +134,8 @@ module.exports = function (RED) {
                         }
                     }
                 }
+
+                validateTarget(node.target, node.targetType);
 
                 // Limits and the base directory come only from the configuration (SEC-AZST-05/06).
                 const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
@@ -213,6 +219,27 @@ module.exports = function (RED) {
                 safety.assertInsideBase(destinationPath, baseDirectory, 'Destination path');
 
                 if (sourcePath === destinationPath) {
+                    const parsed = path.posix.parse(sourcePath);
+                    await writeTarget(
+                        node,
+                        node.target,
+                        node.targetType,
+                        msg,
+                        {
+                            success: true,
+                            filetype: 'directory',
+                            action,
+                            source: sourcePath,
+                            destination: destinationPath,
+                            path: sourcePath,
+                            dir: parsed.dir,
+                            name: parsed.name,
+                            base: parsed.base,
+                            ext: parsed.ext,
+                        },
+                        { merge: true, isClosing: () => closing },
+                    );
+                    if (closing) return finishClosed();
                     node.status.info('Source and Destination are identical');
                     send(msg);
                     if (done) done();
@@ -298,7 +325,19 @@ module.exports = function (RED) {
                 };
                 if (counters) file.copied = counters;
 
-                msg.file = { ...msg.file, ...file };
+                progress = null;
+                await writeTarget(
+                    node,
+                    node.target,
+                    node.targetType,
+                    msg,
+                    { ...file, success: true },
+                    {
+                        merge: true,
+                        isClosing: () => closing,
+                    },
+                );
+                if (closing) return finishClosed();
                 node.status.succeeded(
                     action === 'copy'
                         ? `Copied ${counters.files} files`

@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/storage-safety');
     const {
         createError,
@@ -79,7 +80,7 @@ module.exports = function (RED) {
         this.action = config.action || 'list';
         this.source = config.source;
         this.sourceType = config.sourceType || 'str';
-        this.property = config.property || 'file.content';
+        this.property = targetValue(config.property);
         this.propertyType = config.propertyType || 'msg';
         this.recursive = config.recursive !== false;
         this.baseDirectory = config.baseDirectory;
@@ -142,9 +143,7 @@ module.exports = function (RED) {
                         'INVALID_CONFIGURATION',
                     );
                 }
-                if (!TYPES.property.includes(node.propertyType)) {
-                    throw createError(`Unsupported target property type: ${node.propertyType}`);
-                }
+                validateTarget(node.property, node.propertyType);
 
                 // Limits and the base directory come only from the configuration (SEC-AZST-05/06).
                 const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
@@ -217,10 +216,6 @@ module.exports = function (RED) {
                 const directoryClient = getDirectoryClient(shareClient, directoryPath);
                 const file = directoryMetadata(directoryPath);
 
-                const setOutputData = async (data) => {
-                    await node.setTypedProperty(node.property, node.propertyType, msg, data);
-                };
-
                 node.status.processing(`${action}...`);
                 progress = createProgress(
                     action === 'create' ? 'Recursive create' : 'Recursive delete',
@@ -237,8 +232,7 @@ module.exports = function (RED) {
                             request((signal) => directoryClient.create({ abortSignal: signal })),
                         );
                     }
-                    msg.file = { ...msg.file, ...file };
-                    outputData = true;
+                    outputData = { ...file, action, success: true };
                     statusText = `Created ${file.base}`;
                 } else if (action === 'delete') {
                     const response = recursive
@@ -248,8 +242,12 @@ module.exports = function (RED) {
                                   directoryClient.deleteIfExists({ abortSignal: signal }),
                               ),
                           );
-                    msg.file = { ...msg.file, ...file, deleted: response.succeeded === true };
-                    outputData = true;
+                    outputData = {
+                        ...file,
+                        action,
+                        success: true,
+                        deleted: response.succeeded === true,
+                    };
                     statusText = response.succeeded
                         ? `Deleted ${file.base}`
                         : `Not found ${file.base}`;
@@ -294,13 +292,16 @@ module.exports = function (RED) {
                     } finally {
                         pages.release();
                     }
-                    outputData = { ...msg.file, ...file, contents };
+                    outputData = { ...file, action, success: true, contents };
                     statusText = `Listed ${contents.length} items`;
                 }
                 // The storage action is complete; an output failure after close stays quiet.
                 progress = null;
                 if (closing) return finishClosed();
-                await setOutputData(outputData);
+                await writeTarget(node, node.property, node.propertyType, msg, outputData, {
+                    merge: true,
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
                 node.status.succeeded(statusText);
                 send(msg);

@@ -111,10 +111,22 @@
             additionalParametersType: { value: 'json' },
             output: {
                 value: 'payload',
-                required: true,
-                validate: RED.validators.typedInput('outputType'),
+                validate: function (v) {
+                    return !v || !v.trim() || RED.validators.typedInput('outputType').call(this, v);
+                },
             },
             outputType: { value: 'msg' },
+            metadataTarget: {
+                value: 'azureSearch',
+                validate: function (v) {
+                    return (
+                        !v ||
+                        !v.trim() ||
+                        RED.validators.typedInput('metadataTargetType').call(this, v)
+                    );
+                },
+            },
+            metadataTargetType: { value: 'msg' },
             outputMode: {
                 value: 'documents',
                 required: true,
@@ -175,6 +187,31 @@
             );
         },
         oneditprepare: function () {
+            const defaults = this._def && this._def.defaults;
+            for (const [key, spec] of Object.entries(defaults || {})) {
+                if (this[key] !== undefined && this[key] !== null && this[key] !== '') continue;
+                const typeSpec = defaults[key + 'Type'];
+                // A missing context/message reference is not a literal default. Optional Top
+                // deliberately omits the parameter when blank; keep that choice intact.
+                if (typeSpec && this[key + 'Type'] && this[key + 'Type'] !== typeSpec.value)
+                    continue;
+                if (
+                    typeSpec &&
+                    typeof spec.value === 'number' &&
+                    spec.validate &&
+                    spec.validate.call(this, '') === true
+                )
+                    continue;
+                const input = $('#node-input-' + key);
+                if (typeof spec.value === 'number' || (typeSpec && typeof spec.value === 'boolean'))
+                    input.val(spec.value);
+                else if (typeof spec.value === 'boolean') input.prop('checked', spec.value);
+            }
+            $('#node-input-metadataTarget').typedInput({
+                default: 'msg',
+                types: ['msg', 'flow', 'global'],
+                typeField: $('#node-input-metadataTargetType'),
+            });
             // Options added by the security fixes live in the collapsed Advanced section. It opens
             // by itself when one of them differs from its default, so such settings are never hidden.
             const advancedNode = this;
@@ -199,7 +236,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -454,7 +496,7 @@
         </fieldset>
 
         <fieldset class="node-red-fieldset">
-            <legend>Advanced</legend>
+            <legend>Request options</legend>
 
             <div class="form-row">
                 <label for="node-input-additionalParameters">
@@ -501,56 +543,70 @@
                     <i class="fa fa-sign-out"></i>
                     Target
                 </label>
-                <input type="text" id="node-input-output" />
+                <input type="text" id="node-input-output" placeholder="Empty: no result output" />
                 <input type="hidden" id="node-input-outputType" />
             </div>
-        </fieldset>
-
-        <div class="form-row">
-            <a href="#" id="node-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-advanced" style="display: none">
             <div class="form-row">
-                <label for="node-input-allowedHosts" title="Additional allowed hosts">
-                    <i class="fa fa-shield"></i>
-                    Allowed Hosts
+                <label for="node-input-metadataTarget">
+                    <i class="fa fa-info-circle"></i>
+                    Metadata target
                 </label>
                 <input
                     type="text"
-                    id="node-input-allowedHosts"
-                    placeholder="search.contoso.com, *.proxy.contoso.com"
+                    id="node-input-metadataTarget"
+                    placeholder="Empty: no metadata"
                 />
+                <input type="hidden" id="node-input-metadataTargetType" />
             </div>
+        </fieldset>
 
-            <div class="form-row flex-checkbox-row">
-                <input type="checkbox" id="node-input-allowedHostsOnly" />
-                <label for="node-input-allowedHostsOnly">
-                    Only the hosts above (no Azure defaults)
-                </label>
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-input-allowedHosts" title="Additional allowed hosts">
+                        <i class="fa fa-shield"></i>
+                        Allowed Hosts
+                    </label>
+                    <input
+                        type="text"
+                        id="node-input-allowedHosts"
+                        placeholder="search.contoso.com, *.proxy.contoso.com"
+                    />
+                </div>
 
-            <div class="form-tips">
-                An Endpoint from msg, flow, global or JSONata must be on an Azure AI Search domain
-                or one of these hosts.
-            </div>
+                <div class="form-row flex-checkbox-row">
+                    <input type="checkbox" id="node-input-allowedHostsOnly" />
+                    <label for="node-input-allowedHostsOnly">
+                        Only the hosts above (no Azure defaults)
+                    </label>
+                </div>
 
-            <div class="form-row">
-                <label for="node-input-maxResponseSize">
-                    <i class="fa fa-download"></i>
-                    Max Response (MiB)
-                </label>
-                <input
-                    type="number"
-                    id="node-input-maxResponseSize"
-                    min="0"
-                    step="1"
-                    placeholder="100 (0 = no limit)"
-                />
+                <div class="form-tips">
+                    An Endpoint from msg, flow, global or JSONata must be on an Azure AI Search
+                    domain or one of these hosts.
+                </div>
+
+                <div class="form-row">
+                    <label for="node-input-maxResponseSize">
+                        <i class="fa fa-download"></i>
+                        Max Response (MiB)
+                    </label>
+                    <input
+                        type="number"
+                        id="node-input-maxResponseSize"
+                        min="0"
+                        step="1"
+                        placeholder="100 (0 = no limit)"
+                    />
+                </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </script>
 
@@ -643,7 +699,7 @@ Select the `msg` type and enter a path such as `aiSearch.select`, without the `m
 
 ### Output
 
-The incoming message is forwarded. Metadata is written to:
+Only explicitly configured destinations are written. The optional **Metadata target** receives the complete search metadata; for example, with `azureSearch` in `msg`:
 
 ```js
 msg.azureSearch = {
@@ -657,7 +713,7 @@ msg.azureSearch = {
 };
 ```
 
-With **Documents only**, the configured output receives the service response `value` array. With **Complete response object**, it receives the full JSON response.
+With **Documents only**, the optional **Target** receives the service response `value` array; **Complete response object** selects the full JSON response. Both destinations support `msg`, `flow` and `global`. Blank or unconfigured suppresses that write while the request still runs. Other incoming fields remain unchanged. Active destinations must not overlap within the same scope/store; message-dependent indexes are resolved before the request. New nodes suggest Target `payload` and Metadata target `azureSearch` in `msg`; select these explicitly to retain the previous layout.
 
 ### Advanced
 

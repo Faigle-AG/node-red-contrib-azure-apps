@@ -39,7 +39,12 @@
             showAdvanced(
                 Object.keys(advancedDefaults).some(function (key) {
                     const value = advancedNode[key];
-                    return value !== undefined && String(value) !== String(advancedDefaults[key]);
+                    return (
+                        value !== undefined &&
+                        value !== null &&
+                        value !== '' &&
+                        String(value) !== String(advancedDefaults[key])
+                    );
                 }),
             );
 
@@ -89,27 +94,29 @@
             </div>
         </fieldset>
 
-        <div class="form-row">
-            <a href="#" id="node-config-advanced-toggle">
-                <i class="fa fa-caret-right"></i>
-                Advanced
-            </a>
-        </div>
-        <div id="node-config-advanced" style="display: none">
-            <div class="form-row">
-                <label for="node-config-input-allowedMailboxes">
-                    <i class="fa fa-shield"></i>
-                    Allowed
-                </label>
-                <input
-                    type="text"
-                    id="node-config-input-allowedMailboxes"
-                    placeholder="bot@contoso.com, *@team.contoso.com"
-                />
-            </div>
+        <fieldset class="node-red-fieldset">
+            <legend>
+                <a href="#" id="node-config-advanced-toggle">
+                    <i class="fa fa-caret-right"></i>
+                    Advanced
+                </a>
+            </legend>
+            <div id="node-config-advanced" style="display: none">
+                <div class="form-row">
+                    <label for="node-config-input-allowedMailboxes">
+                        <i class="fa fa-shield"></i>
+                        Allowed
+                    </label>
+                    <input
+                        type="text"
+                        id="node-config-input-allowedMailboxes"
+                        placeholder="bot@contoso.com, *@team.contoso.com"
+                    />
+                </div>
 
-            <div class="form-tips">Mailboxes the email nodes may use; empty allows any.</div>
-        </div>
+                <div class="form-tips">Mailboxes the email nodes may use; empty allows any.</div>
+            </div>
+        </fieldset>
     </div>
 </script>
 

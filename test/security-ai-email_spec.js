@@ -115,7 +115,13 @@ const SEARCH_COMMON = {
 const HTTP_NODES = {
     'azure-ai-search-index': {
         module: indexNode,
-        config: { ...SEARCH_COMMON, operation: 'get', timeoutMs: '30000' },
+        config: {
+            ...SEARCH_COMMON,
+            operation: 'get',
+            timeoutMs: '30000',
+            metadataTarget: 'azureSearchIndex',
+            metadataTargetType: 'msg',
+        },
         msg: () => ({}),
         reply: () => plainResponse({ name: 'idx' }),
     },
@@ -123,6 +129,8 @@ const HTTP_NODES = {
         module: queryNode,
         config: {
             ...SEARCH_COMMON,
+            metadataTarget: 'azureSearch',
+            metadataTargetType: 'msg',
             query: 'payload',
             queryType: 'msg',
             timeoutMs: '30000',
@@ -135,6 +143,8 @@ const HTTP_NODES = {
         module: syncNode,
         config: {
             ...SEARCH_COMMON,
+            metadataTarget: 'azureSearchSync',
+            metadataTargetType: 'msg',
             documents: 'payload',
             documentsType: 'msg',
             batchSize: '500',
@@ -170,6 +180,8 @@ const HTTP_NODES = {
             inputType: 'msg',
             output: 'payload',
             outputType: 'msg',
+            metadataTarget: 'foundry',
+            metadataTargetType: 'msg',
             outputMode: 'text',
             maxRetries: '0',
             timeoutMs: '',
@@ -213,13 +225,13 @@ const EMAIL_NODES = {
     },
     'azure-email-transfer': {
         module: emailTransferNode,
-        config: { messageId: 'payload' },
+        config: { messageId: 'payload', target: 'email', targetType: 'msg' },
         msg: () => ({ payload: 'm1' }),
         reply: () => plainResponse({ id: 'moved' }),
     },
     'azure-email-write': {
         module: emailWriteNode,
-        config: { dynamic: true },
+        config: { dynamic: true, target: 'email', targetType: 'msg' },
         msg: () => ({ email: { to: 'a@example.invalid', subject: 's', body: 'b' } }),
         reply: () => plainResponse({}, { status: 202 }),
     },

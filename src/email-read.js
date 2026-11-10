@@ -9,6 +9,7 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
     const { GRAPH_ORIGIN } = safety;
 
@@ -114,8 +115,8 @@ module.exports = function (RED) {
         this.folderName = config.folderName || 'Inbox';
         this.limit = config.limit || 10;
         this.downloadAttachments = config.downloadAttachments;
-        this.output = config.output;
-        this.outputType = config.outputType;
+        this.output = targetValue(config.output);
+        this.outputType = config.outputType || 'msg';
         this.timeoutMs = config.timeoutMs;
         this.maxResponseSize = config.maxResponseSize;
 
@@ -155,11 +156,7 @@ module.exports = function (RED) {
                     err.code = 'INVALID_CONFIGURATION';
                     throw err;
                 }
-                if (!TYPES.output.includes(node.outputType || 'msg')) {
-                    throw new Error(
-                        `Unsupported target property type: ${node.outputType || 'msg'}`,
-                    );
-                }
+                validateTarget(node.output, node.outputType);
 
                 const currentFolderId =
                     node.dynamic && msg.email && msg.email.folderId !== undefined
@@ -255,12 +252,15 @@ module.exports = function (RED) {
                     list: data.value ? data.value : [],
                 };
 
-                await node.setTypedProperty(node.output, node.outputType, msg, emailDetails);
+                await writeTarget(node, node.output, node.outputType, msg, emailDetails, {
+                    isClosing: () => closing,
+                });
                 if (closing) return finishClosed();
 
                 send(msg);
                 if (done) done();
 
+                if (closing) return;
                 node.status.succeeded('finished processing', {
                     next: () => node.status.waiting('waiting for input'),
                 });
@@ -272,7 +272,6 @@ module.exports = function (RED) {
                           cause: caught,
                       })
                     : safety.normalizeFetchError(caught);
-                node.error(err);
                 node.status.failed(err.code || err.message || 'Azure Graph error');
                 if (done) done(err);
                 else node.error(err, msg);

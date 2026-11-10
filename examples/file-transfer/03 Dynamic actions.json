@@ -2,9 +2,9 @@
     {
         "id": "7ce0f217854eaef7",
         "type": "comment",
-        "name": "file-transfer — 03 Dynamic actions",
+        "name": "03 Dynamic actions",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-transfer-03 from the share.\n\nCopy preserves the source; move removes it. For dynamic operations, createDir belongs in msg.file.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -18,13 +18,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "wires": [
-            [
-                "6524bd7549d8a840"
-            ]
-        ],
-        "x": 180,
-        "y": 140
+        "wires": [["6524bd7549d8a840"]],
+        "x": 160,
+        "y": 80
     },
     {
         "id": "1d9ac1d530eeac37",
@@ -39,7 +35,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "1d9ac1d530eeac37",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "926935f0a9b39706",
@@ -57,13 +54,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 260,
-        "wires": [
-            [
-                "a77127238ec6b8a1"
-            ]
-        ]
+        "x": 160,
+        "y": 140,
+        "wires": [["a77127238ec6b8a1"]]
     },
     {
         "id": "70f0b90d40bce8dc",
@@ -81,13 +74,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 380,
-        "wires": [
-            [
-                "a77127238ec6b8a1"
-            ]
-        ]
+        "x": 160,
+        "y": 200,
+        "wires": [["a77127238ec6b8a1"]]
     },
     {
         "id": "aed2140f58718aa8",
@@ -105,13 +94,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 500,
-        "wires": [
-            [
-                "a77127238ec6b8a1"
-            ]
-        ]
+        "x": 170,
+        "y": 260,
+        "wires": [["a77127238ec6b8a1"]]
     },
     {
         "id": "a77127238ec6b8a1",
@@ -127,13 +112,11 @@
         "destination": "",
         "destinationType": "str",
         "createDir": true,
-        "x": 480,
-        "y": 260,
-        "wires": [
-            [
-                "ac86a878cc9326c4"
-            ]
-        ]
+        "x": 400,
+        "y": 140,
+        "wires": [["ac86a878cc9326c4"]],
+        "target": "file",
+        "targetType": "msg"
     },
     {
         "id": "ac86a878cc9326c4",
@@ -147,8 +130,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 260,
+        "x": 600,
+        "y": 140,
         "wires": []
     },
     {
@@ -165,13 +148,11 @@
         "data": "Hello from Node-RED!\n",
         "dataType": "str",
         "createDir": true,
-        "wires": [
-            [
-                "6ae921d0df6fc3e9"
-            ]
-        ],
-        "x": 480,
-        "y": 140
+        "wires": [["6ae921d0df6fc3e9"]],
+        "x": 390,
+        "y": 80,
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "6ae921d0df6fc3e9",
@@ -184,7 +165,7 @@
         "complete": "file",
         "targetType": "msg",
         "wires": [],
-        "x": 780,
-        "y": 140
+        "x": 600,
+        "y": 80
     }
 ]

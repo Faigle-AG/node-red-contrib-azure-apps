@@ -2,9 +2,9 @@
     {
         "id": "dd85dcecae280224",
         "type": "comment",
-        "name": "email-read — 04 Message user",
+        "name": "04 Message user",
         "info": "Set the test mailbox in Connection, and configure Microsoft Entra ID for Node-RED (DefaultAzureCredential; see package README). Grant only the Graph permissions needed: Mail.Read for reading, Mail.ReadWrite for moving, Mail.Send for sending. Replace example addresses/IDs with your own test values. Deploy, then click Inject. Use a disposable mailbox; sending/moving affects real messages. Credentials are never stored in the flow.\n\nDebug shows an object with count and list. The API does not guarantee newest-first ordering. Empty mailboxes return an empty list. This example resolves Connection > Mailbox from msg.mailbox for each input. With the Graph application permissions, msg.mailbox could name any mailbox in the tenant, so Connection > Allowed lists the one test mailbox; replace it together with the Inject value.",
-        "x": 300,
+        "x": 160,
         "y": 40,
         "wires": []
     },
@@ -40,13 +40,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "0189b8ab62b1f760"
-            ]
-        ]
+        "x": 210,
+        "y": 80,
+        "wires": [["0189b8ab62b1f760"]]
     },
     {
         "id": "0189b8ab62b1f760",
@@ -60,13 +56,11 @@
         "downloadAttachments": true,
         "output": "emails",
         "outputType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "95d2bd2f00ff8dc4"
-            ]
-        ]
+        "x": 500,
+        "y": 80,
+        "wires": [["95d2bd2f00ff8dc4"]],
+        "timeoutMs": 120000,
+        "maxResponseSize": 100
     },
     {
         "id": "95d2bd2f00ff8dc4",
@@ -80,8 +74,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 730,
+        "y": 80,
         "wires": []
     }
 ]

@@ -2,9 +2,9 @@
     {
         "id": "7a71d9b814488a11",
         "type": "comment",
-        "name": "ai-search — 02 Sync sample documents",
+        "name": "02 Sync sample documents",
         "info": "Set Endpoint on each Search node and configure an API key in Connection (admin key for create/sync/delete; query key suffices for querying). All examples use the disposable index node-red-example-customers. Deploy and click Inject. Data is synthetic.\n\nRequires the index from 01. Upserts three synthetic documents; re-running replaces their values. Debug shows the per-batch summary. Indexing is eventually consistent: wait before querying.",
-        "x": 300,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "1674fc424546b7e8"
-            ]
-        ]
+        "x": 160,
+        "y": 80,
+        "wires": [["1674fc424546b7e8"]]
     },
     {
         "id": "1674fc424546b7e8",
@@ -57,14 +53,13 @@
         "outputType": "msg",
         "outputMode": "summary",
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "64ebdf8134b2fe3e"
-            ]
-        ],
-        "config": "caa05d04a7c66d3a"
+        "x": 400,
+        "y": 80,
+        "wires": [["64ebdf8134b2fe3e"]],
+        "config": "caa05d04a7c66d3a",
+        "metadataTarget": "azureSearchSync",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "64ebdf8134b2fe3e",
@@ -78,8 +73,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 630,
+        "y": 80,
         "wires": []
     }
 ]

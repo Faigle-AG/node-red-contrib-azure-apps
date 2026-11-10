@@ -11,6 +11,7 @@ const TYPES = {
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/storage-safety');
     const { createError, getFileClient } = safety;
 
@@ -90,7 +91,7 @@ module.exports = function (RED) {
         this.actionStat = config.actionStat;
         this.source = config.source;
         this.sourceType = config.sourceType || 'str';
-        this.target = config.target || 'file';
+        this.target = targetValue(config.target);
         this.targetType = config.targetType || 'msg';
         this.baseDirectory = config.baseDirectory;
         this.maxFileSize = config.maxFileSize;
@@ -145,9 +146,7 @@ module.exports = function (RED) {
                         }
                     }
                 }
-                if (!TYPES.target.includes(node.targetType)) {
-                    throw createError(`Unsupported target property type: ${node.targetType}`);
-                }
+                validateTarget(node.target, node.targetType);
 
                 // Limits and the base directory come only from the configuration (SEC-AZST-02/05).
                 const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
@@ -296,22 +295,9 @@ module.exports = function (RED) {
                     }
                 }
 
-                const currentTargetValue = await node.getTypedProperty(
-                    node.target,
-                    node.targetType,
-                    msg,
-                );
-                if (closing) return finishClosed();
-                const currentTarget =
-                    currentTargetValue &&
-                    typeof currentTargetValue === 'object' &&
-                    !Buffer.isBuffer(currentTargetValue)
-                        ? currentTargetValue
-                        : {};
-
-                await node.setTypedProperty(node.target, node.targetType, msg, {
-                    ...currentTarget,
-                    ...file,
+                await writeTarget(node, node.target, node.targetType, msg, file, {
+                    merge: true,
+                    isClosing: () => closing,
                 });
                 if (closing) return finishClosed();
 

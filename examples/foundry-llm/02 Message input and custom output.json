@@ -2,9 +2,9 @@
     {
         "id": "63e259fc14ce228c",
         "type": "comment",
-        "name": "foundry-llm — 02 Message input and custom output",
+        "name": "02 Message input and custom output",
         "info": "Set Endpoint to your Azure OpenAI/Foundry resource and Model to a deployed Responses-compatible model. Configure Entra ID for examples 01–03, or enter an API key for example 04. Deploy and click Inject; one potentially billed request per click. Debug shows text or the full response; generated answers are not deterministic. No conversation history is retained.\n\nSource is msg.question; Target is msg.answer.",
-        "x": 300,
+        "x": 230,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "a09dadf655215669"
-            ]
-        ]
+        "x": 170,
+        "y": 80,
+        "wires": [["a09dadf655215669"]]
     },
     {
         "id": "a09dadf655215669",
@@ -61,13 +57,12 @@
         "timeoutMs": 120000,
         "includeRawResponse": false,
         "enableLogging": false,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "0ed7f2ded898a9bd"
-            ]
-        ]
+        "x": 410,
+        "y": 80,
+        "wires": [["0ed7f2ded898a9bd"]],
+        "metadataTarget": "foundry",
+        "metadataTargetType": "msg",
+        "maxResponseSize": 16
     },
     {
         "id": "0ed7f2ded898a9bd",
@@ -81,8 +76,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 630,
+        "y": 80,
         "wires": []
     }
 ]

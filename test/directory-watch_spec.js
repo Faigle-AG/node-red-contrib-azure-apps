@@ -28,6 +28,8 @@ describe('azure-directory-watch node', function () {
                 shareName: 'share',
                 shareNameType: 'str',
                 source: 'watch',
+                target: 'file',
+                targetType: 'msg',
                 pollInterval: POLL_MS,
                 awaitWriteFinish: false,
                 wires: [['out']],
@@ -1160,11 +1162,11 @@ describe('azure-directory-watch node', function () {
         });
     });
 
-    it('legacy: clamps pollInterval to 250ms and treats stabilityThreshold 0 as 2000ms', async function () {
+    it('clamps pollInterval to 250ms while preserving a zero stabilityThreshold', async function () {
         await load({ pollInterval: '100', stabilityThreshold: '0', awaitWriteFinish: true });
 
         const node = helper.getNode('n1');
         assert.equal(node.pollInterval, 250);
-        assert.equal(node.stabilityThreshold, 2000);
+        assert.equal(node.stabilityThreshold, 0);
     });
 });

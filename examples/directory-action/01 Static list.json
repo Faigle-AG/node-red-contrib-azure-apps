@@ -2,9 +2,9 @@
     {
         "id": "a93ab10e598a5c80",
         "type": "comment",
-        "name": "directory-action — 01 Static list",
+        "name": "01 Static list",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/directory-action-01 from the share.\n\nList writes an array of entry metadata to Target; create/delete writes true. Dynamic create, list and delete share one node.",
-        "x": 300,
+        "x": 150,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "b73dc7ecdfa1bbf1",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "4344840cd8052610",
@@ -33,13 +34,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "351c4245bcb8eac4"
-            ]
-        ]
+        "x": 160,
+        "y": 80,
+        "wires": [["351c4245bcb8eac4"]]
     },
     {
         "id": "351c4245bcb8eac4",
@@ -55,13 +52,11 @@
         "property": "file.content",
         "propertyType": "msg",
         "recursive": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "da7845c4dd4eb6c4"
-            ]
-        ]
+        "x": 360,
+        "y": 80,
+        "wires": [["da7845c4dd4eb6c4"]],
+        "maxItems": 100000,
+        "maxDepth": 64
     },
     {
         "id": "da7845c4dd4eb6c4",
@@ -75,8 +70,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 560,
+        "y": 80,
         "wires": []
     }
 ]

@@ -5,6 +5,7 @@ const TYPES = {
     subject: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     body: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     attachments: ['msg', 'flow', 'global', 'json', 'jsonata'],
+    target: ['msg', 'flow', 'global'],
 };
 
 // The User ID is configured once, on the email configuration node, which owns its types.
@@ -12,6 +13,7 @@ const { userId: USER_ID_TYPES } = require('./email-config').TYPES;
 
 module.exports = function (RED) {
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/http-safety');
 
     function AzureEmailWriteNode(config) {
@@ -27,6 +29,8 @@ module.exports = function (RED) {
         this.bodyType = config.bodyType || 'msg';
         this.attachments = config.attachments;
         this.attachmentsType = config.attachmentsType || 'msg';
+        this.target = targetValue(config.target);
+        this.targetType = config.targetType || 'msg';
         this.timeoutMs = config.timeoutMs;
         this.maxResponseSize = config.maxResponseSize;
 
@@ -88,6 +92,8 @@ module.exports = function (RED) {
                         }
                     }
                 }
+
+                validateTarget(node.target, node.targetType);
 
                 const userIdRaw = await node.getTypedProperty(
                     node.configNode.userId,
@@ -243,7 +249,18 @@ module.exports = function (RED) {
                     attachmentsCount: graphAttachments.length,
                 };
 
-                msg.email = { ...msg.email, ...emailDetails };
+                await writeTarget(
+                    node,
+                    node.target,
+                    node.targetType,
+                    msg,
+                    { ...emailDetails, success: true },
+                    {
+                        merge: true,
+                        isClosing: () => closing,
+                    },
+                );
+                if (closing) return finishClosed();
                 node.status.succeeded('email sent');
                 send(msg);
 

@@ -14,6 +14,8 @@ describe('azure-file-write node', function () {
     const load = (nodeConfig) =>
         loadOnFakeShare(helper, service, [fileWriteNode], {
             type: 'azure-file-write',
+            output: 'file',
+            outputType: 'msg',
             ...nodeConfig,
         });
 

@@ -6,11 +6,13 @@ const TYPES = {
     shareName: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     target: ['msg', 'flow', 'global', 'str', 'jsonata', 'env'],
     data: ['msg', 'flow', 'global', 'str', 'json', 'bin', 'jsonata', 'env'],
+    output: ['msg', 'flow', 'global'],
 };
 
 module.exports = function (RED) {
     const path = require('path');
     const { extendNode } = require('@faigle/node-red-runtime-utils')(RED);
+    const { targetValue, validateTarget, writeTarget } = require('./lib/output')(RED);
     const safety = require('./lib/storage-safety');
     const {
         createError,
@@ -87,6 +89,8 @@ module.exports = function (RED) {
         this.targetType = config.targetType || 'str';
         this.data = config.data || 'file.data';
         this.dataType = config.dataType || 'msg';
+        this.output = targetValue(config.output);
+        this.outputType = config.outputType || 'msg';
         this.createDir = config.createDir !== false;
         this.baseDirectory = config.baseDirectory;
 
@@ -180,6 +184,8 @@ module.exports = function (RED) {
                         }
                     }
                 }
+
+                validateTarget(node.output, node.outputType, 'Output target');
 
                 // The base directory comes only from the configuration (SEC-AZST-05).
                 const baseDirectory = safety.normalizeBaseDirectory(node.baseDirectory);
@@ -278,7 +284,19 @@ module.exports = function (RED) {
                     ext: parsed.ext,
                 };
 
-                msg.file = { ...msg.file, ...file };
+                progress = null; // Storage has completed; a later output-store failure is not a partial mutation.
+                await writeTarget(
+                    node,
+                    node.output,
+                    node.outputType,
+                    msg,
+                    { ...file, action, success: true },
+                    {
+                        merge: true,
+                        isClosing: () => closing,
+                    },
+                );
+                if (closing) return finishClosed();
                 node.status.succeeded(`${action === 'append' ? 'Appended' : 'Wrote'} ${file.base}`);
 
                 send(msg);

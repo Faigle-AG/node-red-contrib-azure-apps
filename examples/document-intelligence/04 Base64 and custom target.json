@@ -2,9 +2,9 @@
     {
         "id": "9eff373dce16fb1f",
         "type": "comment",
-        "name": "document-intelligence — 04 Base64 and custom target",
+        "name": "04 Base64 and custom target",
         "info": "Set Endpoint to your Document Intelligence resource and enter its API key in Connection. Deploy and click Inject. One billed analysis per click; use only non-sensitive sample documents. Debug contains analyzeResult (including content/pages), not raw PDF bytes. No storage share is needed.\n\nThe Inject embeds a small synthetic PDF as Base64; no external document URL is required. Target is msg.result.",
-        "x": 300,
+        "x": 200,
         "y": 40,
         "wires": []
     },
@@ -31,13 +31,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "a73cde86a9742276"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["a73cde86a9742276"]]
     },
     {
         "id": "a73cde86a9742276",
@@ -60,14 +56,14 @@
         "outputOptions": "",
         "output": "result",
         "outputType": "msg",
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "2e482860edc28012"
-            ]
-        ],
-        "endpointType": "str"
+        "x": 470,
+        "y": 80,
+        "wires": [["2e482860edc28012"]],
+        "endpointType": "str",
+        "timeoutMs": 120000,
+        "analysisTimeoutMs": 600000,
+        "maxPolls": 600,
+        "maxResponseSize": 100
     },
     {
         "id": "2e482860edc28012",
@@ -81,8 +77,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 780,
-        "y": 140,
+        "x": 710,
+        "y": 80,
         "wires": []
     }
 ]

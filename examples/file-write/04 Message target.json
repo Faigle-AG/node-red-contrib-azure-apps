@@ -2,9 +2,9 @@
     {
         "id": "7f5c4d9ac6d28b75",
         "type": "comment",
-        "name": "file-write — 04 Message target",
+        "name": "04 Message target",
         "info": "Open Connection and set your Azure Files service URL and SAS credential. Create a disposable share named node-red-examples first (or edit Share name on every node). Deploy, then click the numbered Inject buttons in order. No environment variables or other example flows are required. Paths are share-relative. Writes replace sample files; move/delete affect only this example folder. Cleanup: remove node-red-examples/file-write-04 from the share.\n\nExpand msg.file.data in Debug to see the content. Append adds another line each time; write replaces the file.",
-        "x": 300,
+        "x": 170,
         "y": 40,
         "wires": []
     },
@@ -21,7 +21,8 @@
         "name": "Configure Azure Files endpoint",
         "auth": "3aa9ab282bbdfe2a",
         "serviceUrl": "https://YOUR-ACCOUNT.file.core.windows.net",
-        "serviceUrlType": "str"
+        "serviceUrlType": "str",
+        "timeoutMs": 300000
     },
     {
         "id": "765422df8bb0f7ef",
@@ -44,13 +45,9 @@
         "once": false,
         "onceDelay": 5,
         "topic": "",
-        "x": 180,
-        "y": 140,
-        "wires": [
-            [
-                "89ef699b27254b1a"
-            ]
-        ]
+        "x": 190,
+        "y": 80,
+        "wires": [["89ef699b27254b1a"]]
     },
     {
         "id": "89ef699b27254b1a",
@@ -66,13 +63,11 @@
         "data": "payload",
         "dataType": "msg",
         "createDir": true,
-        "x": 480,
-        "y": 140,
-        "wires": [
-            [
-                "3ea433ac615bb1d5"
-            ]
-        ]
+        "x": 470,
+        "y": 80,
+        "wires": [["3ea433ac615bb1d5"]],
+        "output": "file",
+        "outputType": "msg"
     },
     {
         "id": "6096ac06efcc65b7",
@@ -86,8 +81,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 140,
+        "x": 980,
+        "y": 80,
         "wires": []
     },
     {
@@ -105,12 +100,9 @@
         "actionRead": true,
         "actionExists": true,
         "actionStat": false,
-        "wires": [
-            [
-                "6096ac06efcc65b7"
-            ]
-        ],
-        "x": 780,
-        "y": 140
+        "wires": [["6096ac06efcc65b7"]],
+        "x": 760,
+        "y": 80,
+        "maxFileSize": 16
     }
 ]
